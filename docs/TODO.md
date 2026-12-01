@@ -2,6 +2,8 @@
 
 ## 待完成
 
+- **2026-12-01 · v1.3 Meridian 能力集成与真实数据评测**：落地方案已按直接复用 Meridian 任务/judge/标注/知识索引修订，移除独立日志评测路线；外部目标、结构化模型调用、真实数据夹具/独立金标、稳定清洗和发布回归仍待实现及真实验收。见[主方案](design/2026-12-01-v13-knowledge-evaluation-loop-design.md)、[实施计划](plans/2026-12-01-v13-knowledge-evaluation-loop-plan.md)、[45项验收矩阵](validation/v13-meridian-acceptance.json)与[本轮核查报告](reports/2026-12-01-v13-meridian-design-validation.md)。
+
 - **2026-11-23 · DataWorks 适配**：当前仅实现对应能力体系，未接入阿里云 DataWorks OpenAPI/SDK、MaxCompute 或 OpenDataWorks MCP。后续按连接器身份、权限、元数据和实例状态契约设计独立适配及真实验收。来源：[能力映射](features/dataworks-capabilities.md)。
 - **2026-11-23 · 生产模型与数据执行**：现有 bridge 使用本地开发者 CLI，production Agent 禁用。需要独立服务身份、OS/网络隔离、真实行列政策、资源预算和受控数据端到端验收。来源：[配置范围](deployment/configuration.md)、[发布设计](design/2026-11-23-github-publication-design.md)。
 - **2026-11-23 · 高级计算与检索**：单表目录口径已支持多期分别计算及固定基期变化；跨表临时计算、复杂派生公式尚未支持。Vector 关闭，需独立设计可重建向量索引与验收。来源：[语义与 Agent](features/semantic-agent.md)。
