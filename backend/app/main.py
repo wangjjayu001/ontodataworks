@@ -24,6 +24,8 @@ LEGACY_TABLES = list(Base.metadata.sorted_tables)
 from .semantic import router as semantic_router
 from .catalog_lineage import router as catalog_lineage_router
 from .agent import router as agent_router
+from .knowledge import router as knowledge_router
+from .evaluation import router as evaluation_router
 from .pipeline import router as pipeline_router, service_router
 from . import pipeline_extensions
 
@@ -46,9 +48,11 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="OntoDataWorks", version="1.2.0", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="OntoDataWorks", version="1.3.1", lifespan=lifespan, docs_url=None, redoc_url=None)
 app.include_router(semantic_router)
 app.include_router(agent_router)
+app.include_router(knowledge_router)
+app.include_router(evaluation_router)
 app.include_router(catalog_lineage_router)
 app.include_router(pipeline_router)
 app.include_router(service_router)

@@ -14,6 +14,8 @@ PR scope：`semantic`；GitHub 标签：`module:semantic`。
 - `frontend/src/semantic*`
 - `frontend/src/SourceArchive.jsx`
 - `frontend/src/sourceArchive.js`
+- `backend/app/knowledge.py`
+- `frontend/src/KnowledgeWorkspace.jsx`
 
 ## 现有验证入口
 
@@ -23,6 +25,7 @@ PR scope：`semantic`；GitHub 标签：`module:semantic`。
 - `frontend/tests/semantic*.mjs`
 - `frontend/tests/source-archive.test.mjs`
 - `frontend/tests/deployment-scope.test.mjs`
+- `scripts/test_v13_workflow.py`
 
 ## 接口与评审边界
 

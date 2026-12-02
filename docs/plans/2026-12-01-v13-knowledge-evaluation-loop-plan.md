@@ -1,6 +1,8 @@
 # v1.3 Meridian 集成实施与功能链路验收计划
 
-日期：2026-12-01（Asia/Shanghai）。状态：待实施。对应[主方案](../design/2026-12-01-v13-knowledge-evaluation-loop-design.md)、[接口规格](../design/2026-12-01-v13-meridian-integration-spec.md)、[真实数据测评](../design/2026-12-01-v13-real-data-evaluation-spec.md)、[清洗规格](../design/2026-12-01-v13-multisource-cleaning-spec.md)。本计划不建设独立日志评测模块，不在平台重建 Meridian 的任务、judge 和标注后端。
+日期 2026-12-01（Asia/Shanghai）。首批实现已进入隔离验收，完整计划仍在实施。已执行场景见[验收报告](../reports/2026-12-01-v13-implementation-acceptance.md)。
+
+对应[主方案](../design/2026-12-01-v13-knowledge-evaluation-loop-design.md)、[接口规格](../design/2026-12-01-v13-meridian-integration-spec.md)、[真实数据测评](../design/2026-12-01-v13-real-data-evaluation-spec.md)、[清洗规格](../design/2026-12-01-v13-multisource-cleaning-spec.md)。
 
 ## 1. 分阶段落地与退出条件
 

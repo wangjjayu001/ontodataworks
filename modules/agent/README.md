@@ -23,6 +23,12 @@ PR scope：`agent`；GitHub 标签：`module:agent`。
 - `scripts/CODEX-RUNTIME.md`
 - `frontend/src/useQueryStepScroll.js`
 - `frontend/src/queryStepScroll.js`
+- `backend/app/evaluation.py`
+- `frontend/src/EvaluationWorkspace.jsx`
+- `frontend/src/EvaluationReview.jsx`
+- `frontend/src/KnowledgeEvaluationUi.jsx`
+- `frontend/src/v13.css`
+- `integrations/meridian/**`
 
 ## 现有验证入口
 
@@ -35,6 +41,9 @@ PR scope：`agent`；GitHub 标签：`module:agent`。
 - `scripts/validate_agent_transport_live.py`
 - `scripts/validate_model_runtime.py`
 - `frontend/tests/query-step-scroll.test.mjs`
+- `scripts/test_v13_workflow.py`
+- `frontend/tests/v13-navigation.test.mjs`
+- `scripts/validate_v13_live.py`
 
 ## 接口与评审边界
 

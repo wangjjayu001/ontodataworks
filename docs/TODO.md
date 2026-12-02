@@ -2,7 +2,7 @@
 
 ## 待完成
 
-- **2026-12-01 · v1.3 Meridian 能力集成与真实数据评测**：落地方案已按直接复用 Meridian 任务/judge/标注/知识索引修订，移除独立日志评测路线；外部目标、结构化模型调用、真实数据夹具/独立金标、稳定清洗和发布回归仍待实现及真实验收。见[主方案](design/2026-12-01-v13-knowledge-evaluation-loop-design.md)、[实施计划](plans/2026-12-01-v13-knowledge-evaluation-loop-plan.md)、[45项验收矩阵](validation/v13-meridian-acceptance.json)与[本轮核查报告](reports/2026-12-01-v13-meridian-design-validation.md)。
+- **2026-12-01 · v1.3 Meridian 深度集成与完整验收**：已实现结构化知识技术发布、关联指标召回、会话重跑、独立断言及 Meridian 标注和评分。待补齐多源清洗、Meridian 向量投影、标准数据包和题集、批量运行与治理回流，随后对获授权业务数据运行完整验收。见[实施计划](plans/2026-12-01-v13-knowledge-evaluation-loop-plan.md)、[验收矩阵](validation/v13-meridian-acceptance.json)和[已执行验收](reports/2026-12-01-v13-implementation-acceptance.md)。
 
 - **2026-11-23 · DataWorks 适配**：当前仅实现对应能力体系，未接入阿里云 DataWorks OpenAPI/SDK、MaxCompute 或 OpenDataWorks MCP。后续按连接器身份、权限、元数据和实例状态契约设计独立适配及真实验收。来源：[能力映射](features/dataworks-capabilities.md)。
 - **2026-11-23 · 生产模型与数据执行**：现有 bridge 使用本地开发者 CLI，production Agent 禁用。需要独立服务身份、OS/网络隔离、真实行列政策、资源预算和受控数据端到端验收。来源：[配置范围](deployment/configuration.md)、[发布设计](design/2026-11-23-github-publication-design.md)。
@@ -11,6 +11,8 @@
 - **2026-11-23 · 共享入口进一步拆分**：main.py、db.py、main.jsx 仍承担多个业务域。已有模块路径归属和 CI；后续有实际变更需求时先补行为测试，再按接口做小 PR，避免一次性大搬迁。来源：[模块维护](maintenance/modules.md)。
 
 ## 已完成
+
+- **2026-12-02 · v1.3.1 知识库与会话评测工作区**：文档上传、预览与原文回看，固定快照重放、独立核验及 Meridian 评分适配，人工评分、问题标签及审核表完成。发布分支验证 170 项后端测试、49 项前端测试和隔离浏览器闭环。真实裁判与业务数据验收见上方待办。见[发布记录](reports/2026-12-02-v131-release.md)。
 
 - **2026-11-26 · v1.2 数据地图血缘与问数定位**：正式/访客共用表工作页，字段、预览、表信息与表级/字段级血缘页签；SQL 值依赖、表达式证据、上游跳表和问数确认后阶段定位完成。见[功能与契约](features/data-map-lineage.md)和[验收报告](reports/2026-11-26-v12-data-map-lineage.md)。
 

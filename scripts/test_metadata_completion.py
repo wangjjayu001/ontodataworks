@@ -170,6 +170,7 @@ class MetadataRecoveryTests(unittest.TestCase):
     def retry(self):
         req=self.row.payload['requirements'][0]
         with patch('app.agent.check_run_access'),patch('app.semantic.retrieve',return_value=self.bundle), \
+             patch('app.knowledge.recall',return_value=[]), \
              patch('app.semantic.metadata_candidates_for_bundle',return_value=self.discovery):
             response=self.client.post('/api/workspaces/31/agent/runs/run-test/requirements/requirement-test/retry-retrieval',
                 json={'expected_run_version':self.row.run_version,'expected_requirement_version':req['requirement_version']})

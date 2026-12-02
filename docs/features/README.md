@@ -49,6 +49,8 @@ flowchart LR
 
 ## 当前限制
 
+v1.3.1 知识库、问数会话评测与人工打标见[功能说明](v13-knowledge-evaluation.md)。
+
 主要连接器是 PostgreSQL。并非阿里云 DataWorks 全功能替代，也未接通其 OpenAPI。Exact/BM25/依赖图已实现，Vector 当前关闭。复杂同比环比规划、未知金额币种、未治理状态或不支持的维度/连接会阻断；不能用总额代替增长值。桌面 CLI 桥接仅覆盖本地公开/合成材料验证，不代表生产身份、OS 隔离、HA 或长时间压力测试已完成。
 
 更多细节见[语义与 Agent](semantic-agent.md)、[能力映射](dataworks-capabilities.md)和[架构](../architecture/README.md)。

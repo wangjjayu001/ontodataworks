@@ -262,6 +262,7 @@ class ClarificationFlowTests(unittest.TestCase):
 
         with patch('app.agent.check_run_access'), \
              patch('app.semantic.retrieve',return_value=copy.deepcopy(bundle)), \
+             patch('app.knowledge.recall',return_value=[]), \
              patch('app.semantic.metadata_candidates_for_bundle',return_value=discovery):
             self.db.refresh(self.row);req=self.row.payload['requirements'][0]
             body={'expected_run_version':self.row.run_version,'expected_requirement_version':req['requirement_version'],
@@ -278,6 +279,7 @@ class ClarificationFlowTests(unittest.TestCase):
              patch('app.agent.check_run_access'), \
              patch('app.model_runtime.derive_metadata_candidate',return_value=candidate_result), \
              patch('app.agent_metadata.source_check',return_value={'read_only':True,'no_data':False,'measure_row_counts':{'source_rows':3,'valid_measure_rows':3}}), \
+             patch('app.knowledge.recall',return_value=[]), \
              patch('app.semantic.retrieve',return_value=copy.deepcopy(bundle)), \
              patch('app.semantic.metadata_candidates_for_bundle',return_value=discovery):
             metadata_job(metadata_id)

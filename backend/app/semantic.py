@@ -497,13 +497,35 @@ def get_deployment(db,wid,user,environment="local_validation"):
     return {"workspace_id":wid,"scope":environment,"manifest_kind":release.content.get("kind","Release"),"release_id":row.release_id,"release_hash":row.release_hash,"index_snapshot_id":row.index_snapshot_id,"index_snapshot_hash":row.index_snapshot_hash,"release_ref":{"id":row.release_id,"content_hash":row.release_hash},"index_snapshot_ref":{"id":row.index_snapshot_id,"content_hash":row.index_snapshot_hash},"pointer_version":row.pointer_version,"activated_at":row.activated_at.isoformat(),"actor_id":str(row.actor_id),"production_approved":environment=="production"}
 
 
-def create_release(db,wid,user,body):
+def create_release(db,wid,user,body,*,validated_knowledge_source=None):
     scope=body.get("scope","production")
     if scope not in ("local_validation","production"):failure("SCHEMA_INVALID","不支持的发布范围")
     if scope=="local_validation" and user.role!="admin":failure("BLOCKED_PERMISSION","本地技术验证发布仅对管理员开放",403)
     if scope=="production" and not assignment(db,wid,user,"PUBLISHER","*"):failure("BLOCKED_PERMISSION","需要明确的发布职责分派",403)
     rows=current_assets(db,wid)
     wanted=body.get("asset_refs")
+    known_knowledge=set()
+    if scope=="local_validation":
+        active=get_deployment(db,wid,user)
+        if active:
+            previous=db.get(SemanticRelease,active["release_id"])
+            known_knowledge={(i["asset_ref"]["asset_id"],i["asset_ref"]["revision"]) for i in previous.content["items"]}
+
+    def knowledge_visible(row):
+        asset_id=row.asset_id
+        suffix=asset_id.split(":",1)[-1]
+        if row.asset_type not in {"source","claim","evidence"} or not suffix.startswith("knowledge."):
+            return True
+        if (asset_id,row.revision) in known_knowledge:
+            return True
+        if not validated_knowledge_source or row.revision!=1:
+            return False
+        if row.asset_type=="source":
+            return suffix==validated_knowledge_source
+        return suffix.startswith(validated_knowledge_source+".")
+
+    if scope=="local_validation" and not wanted:
+        rows=[row for row in rows if knowledge_visible(row)]
     if wanted:
         rows=[db.get(SemanticRevision,(wid,r["asset_id"],r["revision"])) for r in wanted if r.get("workspace_id")==wid]
         if not rows or any(r is None for r in rows):failure("REFERENCE_INVALID","发布成员不可用")
@@ -513,6 +535,8 @@ def create_release(db,wid,user,body):
     pending=list(rows)
     while pending:
         row=pending.pop()
+        if scope=="local_validation" and not knowledge_visible(row):
+            failure("KNOWLEDGE_REVIEW_REQUIRED","请先在知识库核验并发布知识条目",409)
         if row.asset_id in revision_by_id and revision_by_id[row.asset_id]!=row.revision:
             failure("REVISION_CONFLICT","同一技术快照不能同时包含同资产的多个修订；请更新依赖引用",409,asset_id=row.asset_id)
         revision_by_id[row.asset_id]=row.revision

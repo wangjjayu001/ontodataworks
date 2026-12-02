@@ -25,6 +25,9 @@ services:
       ALLOWED_ORIGINS: http://127.0.0.1:19090,http://localhost:19090
       CODEX_BRIDGE_URL: http://host.docker.internal:19191
       CODEX_BRIDGE_TOKEN_FILE: /run/secrets/codex_bridge_token
+      MERIDIAN_INTEGRATION_URL: ${MERIDIAN_INTEGRATION_URL:-}
+      MERIDIAN_INTEGRATION_TOKEN: ${MERIDIAN_INTEGRATION_TOKEN:-}
+      MERIDIAN_INTERNAL_TOKEN: ${MERIDIAN_INTERNAL_TOKEN:-}
     volumes:
       - ./local/codex-bridge.token:/run/secrets/codex_bridge_token:ro
     depends_on:
