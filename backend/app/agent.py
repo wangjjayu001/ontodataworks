@@ -10,7 +10,7 @@ from sqlalchemy import select, func, text
 from .db import SessionLocal, User, Audit, QueryRun, Lineage, Datasource, LoginSession, now
 from .security import identity, db_session, workspace_access
 from .agent_models import AgentConversation, AgentRun, AgentCommand, AgentEvent, AgentJob, AgentExecution, AgentFeedback
-from .agent_planner import canonical_hash, new_id, PlanningBlocked, compile_preview, source_check
+from .agent_planner import canonical_hash, new_id, PlanningBlocked, compile_preview, compile_metadata_preview, normalize_metadata_candidate, source_check
 
 router = APIRouter(prefix="/api/workspaces/{wid}/agent", tags=["agent-v1"])
 TERMINAL = {"DELIVERED", "CANCELLED", "EXECUTION_FAILED", "MODEL_FAILED"}
@@ -18,6 +18,14 @@ TERMINAL = {"DELIVERED", "CANCELLED", "EXECUTION_FAILED", "MODEL_FAILED"}
 
 def fail(code, message, status=409):
     raise HTTPException(status, {"code": code, "message": message})
+
+
+def model_failure(exc, default_message):
+    """Keep bridge contract errors visible to the caller instead of hiding them."""
+    from .model_runtime import ModelRuntimeError
+    if isinstance(exc, ModelRuntimeError):
+        fail(exc.code, exc.message, 503 if exc.retryable else 422)
+    fail("MODEL_DIRECTORY_UNAVAILABLE", default_message, 503)
 
 
 def envelope(wid, data, request_id=None):
@@ -41,17 +49,54 @@ def run_row(db, wid, run_id, user, lock=False):
 
 
 def check_run_access(db, row, user):
-    from .semantic import check_bundle_access
+    from .semantic import check_bundle_access, can_read_physical, can_read_asset, resolve_asset
+    from .semantic_models import SemanticRelease
     from .pipeline_catalog import guard_asset
     from .db import Asset
+    snapshot_cache={}
+    from .knowledge import check_citations
+    check_citations(db,row.workspace_id,user,row.payload.get("knowledge_citations",[]))
     for req in row.payload.get("requirements", []):
+        check_citations(db,row.workspace_id,user,req.get("knowledge_citations",[]))
         if req.get("bundle"):
             check_bundle_access(db, row.workspace_id, user, req["bundle"])
+        discovery=req.get("metadata_discovery") or {}
+        for table in discovery.get("tables",[]):
+            dataset_ref=table.get("dataset_ref") or {}
+            release=db.get(SemanticRelease,discovery.get("release_id"))
+            scope=release.scope if release else "local_validation"
+            targets=[dataset_ref]+[{**dataset_ref,"field_id":field.get("field_id")} for field in table.get("fields",[]) if field.get("field_id")]
+            if any(not can_read_physical(db,row.workspace_id,user,target,scope,snapshot_cache) for target in targets):
+                fail("BLOCKED_PERMISSION","历史目录候选的现时读取政策已失效",403)
+        candidate=req.get("metadata_candidate") or {}
+        candidate_ref=candidate.get("dataset_ref")
+        if candidate_ref:
+            release=db.get(SemanticRelease,candidate.get("release_id"))
+            scope=release.scope if release else "local_validation"
+            targets=[candidate_ref]+[{**candidate_ref,"field_id":field.get("field_id")} for field in
+                [candidate.get("metric_field"),candidate.get('denominator_field'),candidate.get("time_field"),*candidate.get("dimension_fields",[]),
+                 *[item.get("field") for item in candidate.get("filters",[])]] if field and field.get("field_id")]
+            if any(not can_read_physical(db,row.workspace_id,user,target,scope,snapshot_cache) for target in targets):
+                fail("BLOCKED_PERMISSION","临时口径所引用的目录字段当前不可读取",403)
         for source in req.get("result", {}).get("verified_sources", []):
             asset = db.get(Asset, source.get("asset_id"))
             if not asset or asset.workspace_id != row.workspace_id:
                 fail("BLOCKED_PERMISSION", "历史结果来源不可用", 403)
             guard_asset(db, row.workspace_id, user, asset, raw=True)
+        provenance=req.get("result",{}).get("provenance") or {}
+        for source in provenance.get("tables",[]):
+            dataset_ref=source.get("dataset_ref")
+            if dataset_ref and not can_read_physical(db,row.workspace_id,user,dataset_ref,"local_validation",snapshot_cache):
+                fail("BLOCKED_PERMISSION","历史结果目录来源的现时读取政策已失效",403)
+            for field in source.get("fields",[]):
+                field_ref=field.get("field_ref")
+                if field_ref and not can_read_physical(db,row.workspace_id,user,field_ref,"local_validation",snapshot_cache):
+                    fail("BLOCKED_PERMISSION","历史结果字段来源的现时读取政策已失效",403)
+        semantic_refs=[item.get("asset_ref") for item in provenance.get("semantic_assets",[])]
+        semantic_refs += [item.get("evidence_ref") or item.get("claim_ref") for item in provenance.get("evidence",[])]
+        for target in semantic_refs:
+            if target and not can_read_asset(db,row.workspace_id,user,resolve_asset(db,row.workspace_id,target)):
+                fail("BLOCKED_PERMISSION","历史结果语义证据的现时读取政策已失效",403)
 
 
 def _actions(req, user):
@@ -61,6 +106,10 @@ def _actions(req, user):
         "GATE_PASSED": ["authorize"], "AUTHORIZED": ["execute"]}.get(state, [])
     if user.role != "admin":
         actions = [a for a in actions if a not in {"gate", "authorize", "execute"}]
+    if state in {"BLOCKED_EVIDENCE", "NEED_CLARIFICATION", "TARGET_CONFIRMATION"} or (state == 'MODEL_FAILED' and req.get('metadata_route')):
+        actions = actions + ["retry-retrieval"]
+    if state in {"NEED_CLARIFICATION", "TARGET_CONFIRMATION"}:
+        actions = actions + ["time-periods"]
     if state not in TERMINAL and state != "EXECUTION_UNKNOWN":
         actions = actions + ["cancel"]
     return actions
@@ -71,6 +120,14 @@ def view(row, user):
     data.update({"id": row.id, "run_id": row.id, "state": row.state, "run_version": row.run_version,
         "conversation_id": row.conversation_id, "created_at": row.created_at.isoformat(), "updated_at": row.updated_at.isoformat()})
     for req in data.get("requirements", []):
+        if req['state'] in {'NEED_CLARIFICATION', 'TARGET_CONFIRMATION'}:
+            from .agent_time import prepare_periods
+            proposed = copy.deepcopy(req['intent_frame'])
+            req['clarifications'] = prepare_periods(proposed, req.get('clarifications', []))
+            req['suggested_time_periods'] = proposed.get('time_periods', [])
+        req['clarifications'] = [c for c in req.get('clarifications', []) if c.get('slot') != 'timezone']
+        if req['state'] == 'NEED_CLARIFICATION' and not req['clarifications']:
+            req['state'] = 'TARGET_CONFIRMATION'
         req["allowed_actions"] = _actions(req, user)
     data["allowed_actions"] = [] if row.state in TERMINAL else ["cancel"]
     data["last_event_id"] = row.payload.get("event_seq", 0)
@@ -119,7 +176,8 @@ def command_start(db, request, wid, user, body):
     input_hash = canonical_hash(body)
     # Serialize identical commands even before a row exists.
     digest = hashlib.sha256(f"{wid}:{user.id}:{route}:{key}".encode()).digest()
-    db.execute(text("SELECT pg_advisory_xact_lock(:n)"), {"n": int.from_bytes(digest[:8], "big", signed=True)})
+    if db.bind.dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(:n)"), {"n": int.from_bytes(digest[:8], "big", signed=True)})
     existing = db.scalar(select(AgentCommand).where(AgentCommand.workspace_id == wid, AgentCommand.actor_id == user.id,
         AgentCommand.route == route, AgentCommand.idempotency_key == key))
     if existing:
@@ -143,6 +201,9 @@ def _requirement(row, payload, rid, body):
         fail("REQUIREMENT_UNAVAILABLE", "需求项不存在", 404)
     if body.get("expected_requirement_version") != req["requirement_version"]:
         fail("REQUIREMENT_VERSION_CONFLICT", "需求项已更新，请刷新后重试")
+    req['clarifications'] = [c for c in req.get('clarifications', []) if c.get('slot') != 'timezone']
+    if req['state'] == 'NEED_CLARIFICATION' and not req['clarifications']:
+        req['state'] = 'TARGET_CONFIRMATION'
     return req
 
 
@@ -152,20 +213,27 @@ def models(wid: int, user=Depends(identity), db=Depends(db_session)):
     from .model_runtime import list_models
     try:
         return envelope(wid, list_models())
-    except Exception:
-        fail("MODEL_DIRECTORY_UNAVAILABLE", "模型服务暂不可用，请检查本地模型适配服务", 503)
+    except Exception as exc:
+        model_failure(exc, "模型服务暂不可用，请检查本地模型适配服务")
 
 
 @router.get("/conversations")
 def conversations(wid: int, user=Depends(identity), db=Depends(db_session)):
     workspace_access(db, user, wid)
+    conversations = list(db.scalars(select(AgentConversation).where(AgentConversation.workspace_id == wid,
+            AgentConversation.actor_id == user.id).order_by(AgentConversation.updated_at.desc()).limit(200)))
+    conversation_ids = [conv.id for conv in conversations]
+    runs_by_conversation = {conversation_id: [] for conversation_id in conversation_ids}
+    if conversation_ids:
+        for run in db.scalars(select(AgentRun).where(AgentRun.workspace_id == wid,
+                AgentRun.conversation_id.in_(conversation_ids), AgentRun.actor_id == user.id).order_by(AgentRun.created_at)):
+            runs_by_conversation[run.conversation_id].append(run)
     items = []
-    for conv in db.scalars(select(AgentConversation).where(AgentConversation.workspace_id == wid,
-            AgentConversation.actor_id == user.id).order_by(AgentConversation.updated_at.desc()).limit(50)):
-        runs = db.scalars(select(AgentRun).where(AgentRun.conversation_id == conv.id,
-            AgentRun.actor_id == user.id).order_by(AgentRun.created_at)).all()
+    for conv in conversations:
+        runs = runs_by_conversation[conv.id]
         items.append({"id": conv.id, "title": conv.title, "updated_at": conv.updated_at.isoformat(),
-            "runs": [{"run_id": r.id, "state": r.state, "message": r.payload.get("message"), "created_at": r.created_at.isoformat()} for r in runs]})
+            "runs": [{"run_id": r.id, "state": r.state, "message": r.payload.get("message"), "created_at": r.created_at.isoformat(),
+                      "is_evaluation": bool(r.payload.get("evaluation"))} for r in runs]})
     return envelope(wid, {"conversations": items})
 
 
@@ -181,6 +249,10 @@ def conversation_create(wid: int, body: dict, request: Request, user=Depends(ide
 
 @router.post("/runs", status_code=202)
 def create_run(wid: int, body: dict, request: Request, user=Depends(identity), db=Depends(db_session)):
+    return start_run(wid, body, request, user, db)
+
+
+def start_run(wid, body, request, user, db, evaluation=None):
     workspace_access(db, user, wid)
     old, meta = command_start(db, request, wid, user, body)
     if old: return old
@@ -192,33 +264,19 @@ def create_run(wid: int, body: dict, request: Request, user=Depends(identity), d
         fail("QUESTION_INVALID", "请输入1至4000字的问题", 422)
     if message.get("attachment_refs"):
         fail("ATTACHMENTS_UNSUPPORTED", "附件处理尚未开放", 422)
-    if body.get("interaction_mode", "CONVERSATION") != "CONVERSATION":
-        fail("INTERACTION_MODE_UNSUPPORTED", "当前后端提供对话问数；指标资产与查询预览使用各自的真实操作入口", 422)
+    interaction_mode = body.get("interaction_mode", "CONVERSATION")
+    if interaction_mode not in {"CONVERSATION", "KNOWLEDGE"}:
+        fail("INTERACTION_MODE_UNSUPPORTED", "请选择智能问数或查询知识", 422)
     mode = body.get("execution_mode", "local_validation")
     if mode not in {"local_validation", "production"}:
         fail("EXECUTION_MODE_INVALID", "不支持的运行范围", 422)
     from .semantic import get_deployment
-    deployment = get_deployment(db, wid, user, environment=mode)
+    deployment = evaluation["deployment"] if evaluation else get_deployment(db, wid, user, environment=mode)
     if not deployment:
         fail("SEMANTIC_DEPLOYMENT_UNAVAILABLE", "此运行范围尚无完整语义部署，请先完成语义资产治理")
     if mode == "production":
         fail("MODEL_PRODUCTION_DISABLED", "当前模型运行环境仅验收本地合成材料，生产问数尚未开放")
-    from .model_runtime import list_models
-    try: directory = list_models()
-    except Exception: fail("MODEL_DIRECTORY_UNAVAILABLE", "模型目录不可用", 503)
-    selection = body.get("model_selection") or {}
-    available = directory.get("models", directory.get("data", []))
-    chosen = next((m for m in available if selection.get("model") in {m.get("id"), m.get("model")}), None)
-    if not chosen:
-        fail("MODEL_NOT_AVAILABLE", "请选择当前目录中的可用模型", 422)
-    if selection.get("catalog_version") != directory.get("catalog_version"):
-        fail("MODEL_CATALOG_STALE", "模型目录已变化，请重新选择")
-    efforts = [e.get("reasoningEffort", e.get("effort")) if isinstance(e, dict) else e for e in chosen.get("supportedReasoningEfforts", chosen.get("supported_reasoning_efforts", []))]
-    if selection.get("reasoningEffort") not in efforts:
-        fail("MODEL_EFFORT_INVALID", "该模型不支持所选推理强度", 422)
-    tiers = [t.get("id", t.get("serviceTier")) if isinstance(t, dict) else t for t in chosen.get("serviceTiers", [])]
-    if selection.get("serviceTier") is not None and selection.get("serviceTier") not in tiers:
-        fail("MODEL_TIER_INVALID", "该模型不支持所选服务档位", 422)
+    selection = validate_model_selection(body) if interaction_mode == "CONVERSATION" else {}
     conv_id = body.get("conversation_id")
     conv = db.get(AgentConversation, conv_id) if conv_id else None
     if conv_id and (not conv or conv.workspace_id != wid or conv.actor_id != user.id):
@@ -231,16 +289,51 @@ def create_run(wid: int, body: dict, request: Request, user=Depends(identity), d
         fail("CONVERSATION_BUSY", "当前对话仍有运行中的操作，请等待或取消")
     payload = {"message": {"text": question.strip()}, "execution_mode": mode,
         "scope_notice": "本地合成数据技术验证，未经生产业务审批", "model_selection": selection,
-        "interaction_mode": body.get("interaction_mode", "CONVERSATION"), "pinned_deployment": deployment,
+        "interaction_mode": interaction_mode, "pinned_deployment": deployment,
         "request_id": body.get("request_id") or new_id("req"), "trace_id": new_id("trace"),
-        "requirements": [], "event_seq": 0, "state": "DRAFT", "attempt": 1}
+        "requirements": [], "event_seq": 0, "state": "DRAFT", "attempt": 1,
+        "model_progress": {"phase": "QUEUED", "label": "问题已受理，等待识别", "started_at": now().isoformat(), "updated_at": now().isoformat()}}
+    if evaluation:
+        payload["evaluation"] = {"target_ref": evaluation["target_ref"], "source_run_id": evaluation["source_run_id"]}
     row = AgentRun(id=new_id("run"), workspace_id=wid, actor_id=user.id, conversation_id=conv.id, payload=payload)
+    if interaction_mode == "KNOWLEDGE":
+        from .knowledge import recall
+        payload["knowledge_citations"] = recall(db, wid, user, deployment, question)
+        payload["message_text"] = "已找到可核对的知识条目" if payload["knowledge_citations"] else "当前发布中没有匹配的知识证据"
+        payload["state"] = "DELIVERED"
+        row.state = "DELIVERED"
+        payload.pop("model_progress")
     db.add(row); db.flush()
     event(db, row, payload, "run.accepted", detail={"model_selection": selection, "execution_mode": mode})
+    if interaction_mode == "KNOWLEDGE":
+        event(db,row,payload,"knowledge.recalled",detail={"count":len(payload["knowledge_citations"])})
+    else:
+        db.add(AgentJob(id=new_id("job"), workspace_id=wid, run_id=row.id, kind="PARSE", status="QUEUED"))
     row.payload = copy.deepcopy(payload)
-    db.add(AgentJob(id=new_id("job"), workspace_id=wid, run_id=row.id, kind="PARSE", status="QUEUED"))
     conv.updated_at = now(); _audit(db, user, wid, "run.create", row.id)
     return command_done(db, meta, envelope(wid, {"run": view(row, user), "events_url": f"/api/workspaces/{wid}/agent/runs/{row.id}/events"}, payload["request_id"]))
+
+
+def validate_model_selection(body):
+    from .model_runtime import list_models
+    try: directory = list_models()
+    except Exception as exc: model_failure(exc, "模型目录不可用")
+    selection = body.get("model_selection") or {}
+    if not isinstance(selection, dict) or set(selection) - {"model", "reasoningEffort", "serviceTier", "catalog_version"}:
+        fail("MODEL_SELECTION_INVALID", "模型配置字段无效", 422)
+    available = directory.get("models", directory.get("data", []))
+    chosen = next((m for m in available if selection.get("model") in {m.get("id"), m.get("model")}), None)
+    if not chosen:
+        fail("MODEL_NOT_AVAILABLE", "请选择当前目录中的可用模型", 422)
+    if selection.get("catalog_version") != directory.get("catalog_version"):
+        fail("MODEL_CATALOG_STALE", "模型目录已变化，请重新选择")
+    efforts = [e.get("reasoningEffort", e.get("effort")) if isinstance(e, dict) else e for e in chosen.get("supportedReasoningEfforts", chosen.get("supported_reasoning_efforts", []))]
+    if selection.get("reasoningEffort") not in efforts:
+        fail("MODEL_EFFORT_INVALID", "该模型不支持所选推理强度", 422)
+    tiers = [t.get("id", t.get("serviceTier")) if isinstance(t, dict) else t for t in chosen.get("serviceTiers", [])]
+    if selection.get("serviceTier") is not None and selection.get("serviceTier") not in tiers:
+        fail("MODEL_TIER_INVALID", "该模型不支持所选服务档位", 422)
+    return selection
 
 
 @router.get("/runs/{run_id}")
@@ -255,19 +348,83 @@ def _selection_ref_match(body, key, expected):
         fail("CONFIRMATION_STALE", "确认对象已变化，请重新检查当前内容")
 
 
+def refresh_run_model_selection(payload):
+    """A restart may renew the directory without changing the user's model choice."""
+    selection=payload.get('model_selection') or {}
+    if not selection.get('catalog_version'):
+        return
+    from .model_runtime import list_models
+    catalog=list_models()
+    chosen=next((m for m in catalog['models'] if selection.get('model') in {m.get('id'),m.get('model')}),None)
+    if not chosen:
+        fail('MODEL_NOT_AVAILABLE','原运行选择的模型已不可用，请选择当前模型新建问数',422)
+    efforts=[e.get('reasoningEffort') if isinstance(e,dict) else e for e in chosen.get('supportedReasoningEfforts',[])]
+    tiers=[t.get('id') if isinstance(t,dict) else t for t in chosen.get('serviceTiers',[])]
+    if selection.get('reasoningEffort') not in efforts or (selection.get('serviceTier') and selection['serviceTier'] not in tiers):
+        fail('MODEL_SELECTION_UNAVAILABLE','原运行的推理配置已不可用，请重新选择模型新建问数',422)
+    payload['model_selection']={**selection,'catalog_version':catalog['catalog_version']}
+
+
 def _retrieve(db, row, payload, req, user):
-    from .agent_clarification import check_analysis_support
-    check_analysis_support(req["intent_frame"])
-    from .semantic import retrieve
+    from .knowledge import recall
+    from .semantic import retrieve, metadata_candidates_for_bundle
     req["intent_frame_hash"] = canonical_hash(req["intent_frame"])
     bundle = retrieve(db, row.workspace_id, user, row.id, req["id"], req["intent_frame"], payload["pinned_deployment"],
         request_id=payload["request_id"], trace_id=payload["trace_id"])
     req["bundle"] = bundle; req["bundle_content_hash"] = canonical_hash(bundle)
+    req["knowledge_citations"] = recall(db,row.workspace_id,user,payload["pinned_deployment"],req["intent_frame"]["question"],
+                                          metric_ref=bundle.get("selected_metric_ref"))
+    discovery=metadata_candidates_for_bundle(db,row.workspace_id,user,bundle,max_tables=50,max_fields=80,allow_selected=True)
+    req["metadata_discovery"]=discovery
+    candidate=req.get("metadata_candidate")
+    candidate_valid=bool(candidate and discovery and candidate.get("intent_frame_hash")==req.get("intent_frame_hash")
+        and candidate.get("metadata_context_hash")==discovery.get("content_hash")
+        and candidate.get("release_hash")==bundle.get("release_hash")
+        and candidate.get("index_snapshot_hash")==bundle.get("index_snapshot_hash")
+        and candidate.get("content_hash")==canonical_hash({k:v for k,v in candidate.items() if k!="content_hash"})
+        and bundle.get("next_action")!="BLOCKED_PERMISSION"
+        and not any(c.get('status') == 'CONFLICT' for c in bundle.get('coverage', [])))
+    if candidate_valid:
+        start=candidate["time_range"]["start"];end=candidate["time_range"]["end_exclusive"]
+        dims=candidate.get("dimension_fields",[])
+        metric_card={"name":candidate["name"],"metric_id":"metadata:"+candidate["candidate_id"],
+            "definition":candidate["definition"],"unit":candidate["unit"],"time_expression":candidate["time_field"]["name_zh"],
+            "start":start,"end_exclusive":end,"dimensions":[field["name_zh"] for field in dims],
+            "scope":"local_validation","business_approved":False,"candidate_only":True,
+            "logical_expression":candidate["definition"],"physical_expression":candidate["operation"]+
+                ("（"+candidate["metric_field"]["name_zh"]+"）" if candidate.get("metric_field") else "（表记录数）"),
+            "physical_source":candidate["physical_source"],"time_field":candidate["time_field"],
+            "time_periods":candidate.get("time_periods",[]),"data_availability":req.get("data_availability"),
+            "notice":("现有语义路径不能直接完成本次计算。" if bundle.get('selected_metric_ref') else "未命中已发布业务指标。")+"本次口径由固定目录元数据形成，仅用于本地技术验证；不会自动写入或发布语义资产。"}
+        req.update(metric_card=metric_card,metric_card_hash=canonical_hash(metric_card),state="NEED_CONFIRMATION",
+            error=None,clarifications=[],effective_next_action="NEED_CONFIRMATION")
+        event(db,row,payload,"metadata_candidate.confirmation.required",req["id"],
+            {"candidate_id":candidate["candidate_id"],"candidate_hash":candidate["content_hash"],"bundle_id":bundle["bundle_id"]})
+        return
+    from .agent_time import is_comparison
+    conflicts = any(c.get('status') == 'CONFLICT' for c in bundle.get('coverage', []))
+    fallback = (not bundle.get('selected_metric_ref') or not bundle.get('selected_binding_ref')
+                or req['intent_frame'].get('unresolved_dimension_terms')
+                or (req['intent_frame'].get('dimension_terms') and not req['intent_frame'].get('dimension_ids'))
+                or is_comparison(req['intent_frame']) or bundle['next_action'] not in {'PREVIEW_ONLY','NEED_CONFIRMATION'})
+    if fallback and bundle['next_action'] != 'BLOCKED_PERMISSION' and not conflicts:
+        from .agent_metadata import queue_metadata
+        queue_metadata(db, row, payload, req, discovery)
+        return
     if bundle["next_action"] not in {"PREVIEW_ONLY", "NEED_CONFIRMATION"}:
         req["state"] = "NEED_CLARIFICATION" if bundle["next_action"] == "NEED_CLARIFICATION" else "BLOCKED_PERMISSION" if bundle["next_action"] == "BLOCKED_PERMISSION" else "BLOCKED_EVIDENCE"
         req["error"] = {"code": bundle["next_action"], "message": "；".join(c["reason"] for c in bundle["coverage"] if c["status"] != "COMPLETE") or "当前语义路径尚未具备完整证据"}
         if req["state"] == "NEED_CLARIFICATION":
-            req["clarifications"] = [{"id": new_id("clarify"), "slot": "semantic", "question": req["error"]["message"], "options": []}]
+            if not bundle.get("selected_metric_ref"):
+                if discovery:
+                    labels="、".join(table["table_label"]+"（"+", ".join(field["name_zh"] for field in table["fields"][:8])+"）" for table in discovery["tables"])
+                    question="尚未匹配到已发布业务指标。已从固定目录找到以下可访问表/字段候选："+labels+"。请说明统计对象、记录数/去重计数/求和/平均值、时间字段及分组；候选口径须经你确认后才会生成查询。"
+                    req["metadata_discovery"]=discovery
+                else:
+                    question="尚未找到匹配的已发布业务指标或目录字段。请补充具体业务对象、表名或字段名；系统会在当前权限内先查目录，不会猜测物理字段。"
+                req["clarifications"] = [{"id": new_id("clarify"), "slot": "semantic_definition", "question": question, "options": []}]
+            else:
+                req["clarifications"] = [{"id": new_id("clarify"), "slot": "semantic", "question": req["error"]["message"], "options": []}]
         event(db, row, payload, "retrieval.completed", req["id"], {"bundle_id": bundle["bundle_id"], "next_action": bundle["next_action"]})
         return
     from .semantic import get_execution_contract
@@ -304,7 +461,25 @@ def requirement_command(wid: int, run_id: str, rid: str, action: str, body: dict
         fail("ACTION_NOT_ALLOWED", "当前状态或身份不允许此操作", 403)
     if action != "cancel": check_run_access(db, row, user)
     try:
-        if action == "clarifications":
+        if action == "retry-retrieval":
+            req["error"] = None
+            req.pop("metadata_candidate", None)
+            req.pop("data_availability", None)
+            req.pop("data_gaps", None)
+            _retrieve(db, row, payload, req, user)
+        elif action == "time-periods":
+            from .agent_time import confirm_periods
+            try:
+                queued = confirm_periods(req, body.get('periods'))
+            except PlanningBlocked as exc:
+                fail(exc.code, exc.message, 422)
+            req['answers'][-1].update(actor_id=user.id, at=now().isoformat())
+            req['intent_frame_hash'] = canonical_hash(req['intent_frame'])
+            if queued:
+                req['model_progress'] = {'phase': 'QUEUED', 'label': '补充说明已受理，等待识别', 'started_at': now().isoformat(), 'updated_at': now().isoformat()}
+                db.add(AgentJob(id=new_id('job'), workspace_id=wid, run_id=row.id,
+                    requirement_id=rid, kind='CLARIFY', status='QUEUED'))
+        elif action == "clarifications":
             clarification = next((c for c in req.get("clarifications", []) if c["id"] == body.get("clarification_id")), None)
             if not clarification: fail("CLARIFICATION_STALE", "澄清项已变化")
             from .agent_clarification import apply_answer
@@ -312,6 +487,7 @@ def requirement_command(wid: int, run_id: str, rid: str, action: str, body: dict
             req["answers"][-1].update(actor_id=user.id, at=now().isoformat())
             req["intent_frame_hash"] = canonical_hash(req["intent_frame"])
             if queued:
+                req['model_progress'] = {'phase': 'QUEUED', 'label': '补充说明已受理，等待识别', 'started_at': now().isoformat(), 'updated_at': now().isoformat()}
                 db.add(AgentJob(id=new_id("job"), workspace_id=wid, run_id=row.id,
                     requirement_id=rid, kind="CLARIFY", status="QUEUED"))
         elif action == "confirm-intent":
@@ -321,11 +497,14 @@ def requirement_command(wid: int, run_id: str, rid: str, action: str, body: dict
         elif action == "confirm-metric":
             _selection_ref_match(body, "bundle_content_hash", req["bundle_content_hash"])
             _selection_ref_match(body, "metric_card_hash", req["metric_card_hash"])
-            from .semantic import get_execution_contract
-            contract = get_execution_contract(db, wid, req["bundle"]["selected_binding_ref"])
             confirmation = {"id": new_id("confirm"), "actor_id": user.id, "at": now().isoformat(), "bundle_hash": req["bundle_content_hash"], "metric_card_hash": req["metric_card_hash"]}
             req["metric_confirmation"] = confirmation
-            frame, preview = compile_preview(contract, req["intent_frame"], req["bundle"], row.id, rid, confirmation)
+            if req.get("metadata_candidate"):
+                frame, preview = compile_metadata_preview(req["metadata_candidate"],req["intent_frame"],req["bundle"],row.id,rid,confirmation)
+            else:
+                from .semantic import get_execution_contract
+                contract = get_execution_contract(db, wid, req["bundle"]["selected_binding_ref"])
+                frame, preview = compile_preview(contract, req["intent_frame"], req["bundle"], row.id, rid, confirmation)
             req.update(query_frame=frame, query_frame_ref={"id": frame["frame_id"], "revision": frame["revision"], "content_hash": frame["content_hash"]}, preview=preview, sql_hash=preview["sql_hash"], state="PREVIEW_READY")
             event(db, row, payload, "preview.ready", rid, {"query_frame_ref": req["query_frame_ref"], "sql_hash": preview["sql_hash"]})
         elif action == "preview":
@@ -370,6 +549,8 @@ def requirement_command(wid: int, run_id: str, rid: str, action: str, body: dict
             db.add(execution); auth["state"] = "CONSUMED"; req.update(execution_operation_id=execution.id, state="EXECUTING")
             db.add(AgentJob(id=new_id("job"), workspace_id=wid, run_id=run_id, requirement_id=rid, kind="EXECUTE", status="QUEUED"))
         elif action == "cancel":
+            if req['state'] == 'DRAFT':
+                _cancel_model_jobs(db, row.id, rid)
             if req["state"] == "EXECUTING":
                 req["state"] = "CANCEL_REQUESTED"
                 _cancel_execution(db, wid, req)
@@ -395,6 +576,7 @@ def cancel_run(wid: int, run_id: str, body: dict, request: Request, user=Depends
     payload = copy.deepcopy(row.payload)
     for req in payload.get("requirements", []):
         if req["state"] not in TERMINAL and req["state"] != "EXECUTION_UNKNOWN":
+            if req['state'] == 'DRAFT': _cancel_model_jobs(db, row.id, req['id'])
             if req["state"] == "EXECUTING": _cancel_execution(db, wid, req)
             req["state"] = "CANCEL_REQUESTED" if req["state"] in {"EXECUTING", "CANCEL_REQUESTED"} else "CANCELLED"
             req["requirement_version"] += 1
@@ -408,6 +590,18 @@ def cancel_run(wid: int, run_id: str, body: dict, request: Request, user=Depends
     event(db, row, payload, "cancellation.updated", detail={"requested": True})
     save_run(db, row, payload)
     return command_done(db, meta, envelope(wid, {"run": view(row, user)}))
+
+
+def _cancel_model_jobs(db, run_id, requirement_id):
+    from .model_runtime import cancel
+    jobs=db.scalars(select(AgentJob).where(AgentJob.run_id==run_id,
+        AgentJob.requirement_id==requirement_id,AgentJob.kind.in_(['CLARIFY','METADATA']),
+        AgentJob.status.in_(['QUEUED','RUNNING']))).all()
+    for job in jobs:
+        if job.status=='RUNNING':
+            try: cancel(job.id+':metadata' if job.kind=='METADATA' else job.id)
+            except Exception: pass
+        job.status='CANCELLED'
 
 
 def _cancel_execution(db, wid, req):

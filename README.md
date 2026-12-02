@@ -8,6 +8,8 @@
 
 本 README 专注源码部署与验证。当前基于 React 18、FastAPI、PostgreSQL；DataWorks 指能力体系参考，阿里云 DataWorks OpenAPI/SDK、MaxCompute 接口尚未接入，详见[能力映射](docs/features/dataworks-capabilities.md)。
 
+v1.2 新增数据地图表工作页、表级/字段级血缘和问数确认后的步骤定位；见[功能说明](docs/features/data-map-lineage.md)与[验收范围](docs/reports/2026-11-26-v12-data-map-lineage.md)。
+
 ## 1. 环境要求
 
 - Windows 10/11、PowerShell、Docker Desktop Linux 引擎及 Docker Compose 2.24.4+。
@@ -57,6 +59,8 @@ $env:ONTODATAWORKS_DOCKER = 'D:\Docker\resources\bin\docker.exe'
 ```
 
 完整模型模式：先确认 `codex --version` 与 CLI 认证可用，然后登记桥接所用解释器并启动。
+
+使用 CC Switch 时，启动桥接会读取当前选中的 Codex 服务商、模型与推理强度。以后在 CC Switch 切换配置，只需执行 `Manage-Workbench.ps1 -Action Restart`；重启会重新加载，细节见[CC Switch 配置说明](scripts/CODEX-RUNTIME.md#cc-switch-配置与重启)。
 
 ```powershell
 .\scripts\Start-CodexBridge.ps1 -PythonPath "$PWD\.venv\Scripts\python.exe"
@@ -111,3 +115,9 @@ third-party-licenses/  第三方许可原文
 ```
 
 从 [CONTRIBUTING.md](CONTRIBUTING.md) 开始，一个 PR 对应明确模块和验收结果。当前源码公开可见，原创代码沿用 [LICENSE](LICENSE) 的授权说明，尚未选择公共开源许可证；第三方组件保留[各自许可](THIRD_PARTY_NOTICES.md)。
+
+## v1.3.1 知识库与问数评测
+
+知识文档支持上传、结构预览、证据发布及问数召回。问数会话可创建模型重放，继续完成受控执行后提交 Meridian 评分，并进行人工打标。
+
+使用方式见[功能说明](docs/features/v13-knowledge-evaluation.md)，服务配置见[Meridian 适配](integrations/meridian/README.md)。真实裁判模型需单独配置，验收范围见[v1.3.1 发布记录](docs/reports/2026-12-02-v131-release.md)。

@@ -400,8 +400,8 @@ def verify_asset(db,wid,user,asset):
     if asset["asset_type"]=="metric":
         spec=asset["spec"]
         unit_ok=spec["unit"]["authority"]=="CONFIRMED" and spec["unit"]["kind"]!="UNKNOWN" and (spec["unit"]["kind"]!="CURRENCY" or bool(spec["unit"]["currency"]))
-        time_ok=bool(spec["time_policy"]["timezone"]) and spec["time_policy"]["kind"]!="UNKNOWN" and spec["time_policy"]["history_policy"]!="UNKNOWN"
-        checks += [("METRIC_UNIT","PASS" if unit_ok else "UNKNOWN","单位/币种必须有权威确认"),("METRIC_TIME","PASS" if time_ok else "UNKNOWN","时间事件/时区/历史策略必须明确")]
+        time_ok=spec["time_policy"]["kind"]!="UNKNOWN" and spec["time_policy"]["history_policy"]!="UNKNOWN"
+        checks += [("METRIC_UNIT","PASS" if unit_ok else "UNKNOWN","单位/币种必须有权威确认"),("METRIC_TIME","PASS" if time_ok else "UNKNOWN","时间事件与历史策略必须明确")]
     if asset["asset_type"]=="dimension":
         known=asset["spec"]["history_policy"]!="UNKNOWN" and asset["spec"]["null_member"]!="UNKNOWN"
         checks.append(("DIMENSION_SEMANTICS","PASS" if known else "UNKNOWN","历史归属和空成员规则必须明确"))
@@ -497,13 +497,35 @@ def get_deployment(db,wid,user,environment="local_validation"):
     return {"workspace_id":wid,"scope":environment,"manifest_kind":release.content.get("kind","Release"),"release_id":row.release_id,"release_hash":row.release_hash,"index_snapshot_id":row.index_snapshot_id,"index_snapshot_hash":row.index_snapshot_hash,"release_ref":{"id":row.release_id,"content_hash":row.release_hash},"index_snapshot_ref":{"id":row.index_snapshot_id,"content_hash":row.index_snapshot_hash},"pointer_version":row.pointer_version,"activated_at":row.activated_at.isoformat(),"actor_id":str(row.actor_id),"production_approved":environment=="production"}
 
 
-def create_release(db,wid,user,body):
+def create_release(db,wid,user,body,*,validated_knowledge_source=None):
     scope=body.get("scope","production")
     if scope not in ("local_validation","production"):failure("SCHEMA_INVALID","不支持的发布范围")
     if scope=="local_validation" and user.role!="admin":failure("BLOCKED_PERMISSION","本地技术验证发布仅对管理员开放",403)
     if scope=="production" and not assignment(db,wid,user,"PUBLISHER","*"):failure("BLOCKED_PERMISSION","需要明确的发布职责分派",403)
     rows=current_assets(db,wid)
     wanted=body.get("asset_refs")
+    known_knowledge=set()
+    if scope=="local_validation":
+        active=get_deployment(db,wid,user)
+        if active:
+            previous=db.get(SemanticRelease,active["release_id"])
+            known_knowledge={(i["asset_ref"]["asset_id"],i["asset_ref"]["revision"]) for i in previous.content["items"]}
+
+    def knowledge_visible(row):
+        asset_id=row.asset_id
+        suffix=asset_id.split(":",1)[-1]
+        if row.asset_type not in {"source","claim","evidence"} or not suffix.startswith("knowledge."):
+            return True
+        if (asset_id,row.revision) in known_knowledge:
+            return True
+        if not validated_knowledge_source or row.revision!=1:
+            return False
+        if row.asset_type=="source":
+            return suffix==validated_knowledge_source
+        return suffix.startswith(validated_knowledge_source+".")
+
+    if scope=="local_validation" and not wanted:
+        rows=[row for row in rows if knowledge_visible(row)]
     if wanted:
         rows=[db.get(SemanticRevision,(wid,r["asset_id"],r["revision"])) for r in wanted if r.get("workspace_id")==wid]
         if not rows or any(r is None for r in rows):failure("REFERENCE_INVALID","发布成员不可用")
@@ -513,6 +535,8 @@ def create_release(db,wid,user,body):
     pending=list(rows)
     while pending:
         row=pending.pop()
+        if scope=="local_validation" and not knowledge_visible(row):
+            failure("KNOWLEDGE_REVIEW_REQUIRED","请先在知识库核验并发布知识条目",409)
         if row.asset_id in revision_by_id and revision_by_id[row.asset_id]!=row.revision:
             failure("REVISION_CONFLICT","同一技术快照不能同时包含同资产的多个修订；请更新依赖引用",409,asset_id=row.asset_id)
         revision_by_id[row.asset_id]=row.revision
@@ -668,6 +692,101 @@ def hybrid_rank(query,documents):
     return sorted(scored,key=lambda s:(-s["rrf"],s["doc"]["document_id"]))
 
 
+def metadata_candidates_for_bundle(db,wid,user,bundle,*,max_tables=3,max_fields=24,allow_selected=False):
+    """Return ACL-filtered, fixed-snapshot metadata for a no-metric discovery turn.
+
+    Ranked table/field hits are suggestions only. If retrieval has no physical hit,
+    a small unranked directory sample is returned for user-guided discovery; it is
+    never selected as a metric or an execution binding by this function.
+    """
+    if bundle.get("selected_metric_ref") and not allow_selected:
+        return None
+    release=db.get(SemanticRelease,bundle.get("release_id"))
+    index=db.get(SemanticIndex,bundle.get("index_snapshot_id"))
+    if not release or not index or release.workspace_id!=wid or index.workspace_id!=wid:
+        return None
+    if release.content_hash!=bundle.get("release_hash") or index.content_hash!=bundle.get("index_snapshot_hash"):
+        return None
+    snapshots={item["id"]:item["content_hash"] for item in release.content.get("catalog_snapshots",[])}
+    snapshot_cache={}
+    ranked_targets=[]
+    field_ranks={}
+    for item in bundle.get("candidates",[]):
+        role=item.get("role")
+        target=item.get("target_ref") or {}
+        if role not in {"dataset","field"} or not target.get("catalog_snapshot_id"):
+            continue
+        dref={k:target[k] for k in ("catalog_snapshot_id","datasource_id","dataset_id") if k in target}
+        if set(dref)!={"catalog_snapshot_id","datasource_id","dataset_id"} or dref["catalog_snapshot_id"] not in snapshots:
+            continue
+        key=canonical(dref)
+        if key not in [entry[0] for entry in ranked_targets]:
+            ranked_targets.append((key,dref,item.get("fused_rank",999)))
+        if role=="field" and target.get("field_id"):
+            field_ranks[(key,target["field_id"])]=min(field_ranks.get((key,target["field_id"]),999),item.get("fused_rank",999))
+    unranked=not ranked_targets
+    if unranked or allow_selected:
+        for doc in index.documents:
+            target=doc.get("target_ref") or {}
+            if doc.get("role")!="dataset" or set(target)!={"catalog_snapshot_id","datasource_id","dataset_id"}:
+                continue
+            if target["catalog_snapshot_id"] not in snapshots:
+                continue
+            key=canonical(target)
+            if key not in [entry[0] for entry in ranked_targets]:
+                ranked_targets.append((key,target,999))
+    ranked_targets.sort(key=lambda item:(item[2],item[0]))
+    tables=[]
+    for key,dref,rank in ranked_targets[:max_tables]:
+        if not can_read_physical(db,wid,user,dref,release.scope,snapshot_cache):
+            continue
+        dataset=resolve_physical(db,wid,dref,snapshot_cache)
+        asset=db.scalar(select(Asset).where(Asset.workspace_id==wid,Asset.datasource_id==int(dref["datasource_id"]),
+            Asset.namespace==dataset["namespace"],Asset.table_name==dataset["physical_name"],Asset.state=="active"))
+        if not asset:
+            continue
+        metadata=db.scalar(select(CatalogMetadata).where(CatalogMetadata.workspace_id==wid,CatalogMetadata.asset_id==asset.id))
+        table_spec=metadata.spec if metadata else {}
+        visible_fields=[]
+        ordered=sorted(dataset["fields"],key=lambda field:(field_ranks.get((key,field["field_id"]),999),field["field_id"]))
+        for field in ordered:
+            fref={**dref,"field_id":field["field_id"]}
+            if not can_read_physical(db,wid,user,fref,release.scope,snapshot_cache):
+                continue
+            definition=field.get("business_definition") or {}
+            visible_fields.append({
+                "field_id":field["field_id"],"name":field["name"],
+                "name_zh":definition.get("name_zh") or field["name"],
+                "definition":(definition.get("definition") or "")[:320],
+                "aliases":[alias.get("text","") for alias in definition.get("aliases",[]) if isinstance(alias,dict) and alias.get("text")][:8],
+                "data_type":field["data_type"],"nullable":field.get("nullable"),
+                "semantic_role":field.get("semantic_role"),"unit":field.get("unit"),
+                "legacy_unit_text":definition.get("legacy_unit_text"),
+                "classification":field.get("classification"),
+                "is_primary":any(c.get("kind")=="PRIMARY_KEY" and field["field_id"] in c.get("field_ids",[]) for c in dataset.get("key_constraints",[]))})
+            if len(visible_fields)>=max_fields:
+                break
+        tables.append({
+            "dataset_ref":dref,"catalog_snapshot_hash":snapshots[dref["catalog_snapshot_id"]],
+            "dataset_id":dataset["dataset_id"],"datasource_id":dataset["datasource_id"],
+            "catalog_snapshot_id":dref["catalog_snapshot_id"],"datasource_name":db.get(Datasource,int(dref["datasource_id"])).name if db.get(Datasource,int(dref["datasource_id"])) else "",
+            "table_label":table_spec.get("name_zh") or table_spec.get("table_name_zh") or asset.name or dataset["logical_locator"],
+            "table_definition":(table_spec.get("definition") or asset.description or "")[:320],
+            "logical_locator":dataset["logical_locator"],"namespace":dataset["namespace"],"physical_name":dataset["physical_name"],
+            "schema_fingerprint":dataset["schema_fingerprint"],"constraints_state":dataset.get("constraints_state"),
+            "key_constraints":[c for c in dataset.get("key_constraints",[]) if set(c.get("field_ids",[])).issubset({f["field_id"] for f in visible_fields})],
+            "match_rank":rank if not unranked else None,"match_status":"CATALOG_DISCOVERY_ONLY" if unranked else "RETRIEVAL_CANDIDATE",
+            "fields":visible_fields})
+    if not tables:
+        return None
+    result={"schema_version":"query-metadata-context/1.0.0","release_id":release.id,
+        "release_hash":release.content_hash,"index_snapshot_id":index.id,"index_snapshot_hash":index.content_hash,
+        "tables":tables,"match_status":"CATALOG_DISCOVERY_ONLY" if unranked else "RETRIEVAL_CANDIDATE",
+        "notice":"固定发布快照中的可访问目录候选；表字段相关性不等于业务口径或执行授权"}
+    result["content_hash"]=sha(result)
+    return result
+
+
 def retrieve(db,wid,user,run_id,requirement_id,intent,pinned_deployment=None,*,request_id=None,trace_id=None):
     semantic_access(db,wid,user)
     dep=pinned_deployment or get_deployment(db,wid,user)
@@ -818,7 +937,7 @@ def retrieve(db,wid,user,run_id,requirement_id,intent,pinned_deployment=None,*,r
             if start and end and lower and upper and (str(start)[:10]<lower[:10] or str(end)[:10]>upper[:10]):
                 cover("time","MISSING","请求时间超出本地合成数据覆盖");next_action="BLOCKED_EVIDENCE"
             elif start and end:
-                cover("time","COMPLETE" if coverage_spec["start"] and coverage_spec["end_exclusive"] else "UNKNOWN","已明确请求事件范围；源timestamp时区/真实覆盖仍需执行前live source_check，不做时区转换")
+                cover("time","COMPLETE" if coverage_spec["start"] and coverage_spec["end_exclusive"] else "UNKNOWN","已明确请求事件范围；按源数据时间核对真实覆盖")
             else:
                 cover("time","UNKNOWN","需要明确时间范围");next_action="NEED_CLARIFICATION"
             cover("technical_verification","UNKNOWN","已完成类型、固定引用与归档来源核对；当前数据库结构、覆盖和JOIN须由执行前live source_check另行验证")
