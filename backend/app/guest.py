@@ -25,11 +25,6 @@ GUEST_AGENT_READ = tuple(re.compile(pattern) for pattern in (
     r'^/api/workspaces/\d+/agent/runs/[^/]+/events$',
     r'^/api/workspaces/\d+/agent/runs/[^/]+/requirements/[^/]+/result$',
 ))
-GUEST_AGENT_MUTATIONS = frozenset({'retry-retrieval', 'time-periods', 'clarifications',
-                                   'confirm-intent', 'confirm-metric', 'preview', 'gate',
-                                   'authorize', 'execute', 'cancel'})
-
-
 def guest_path_allowed(method, path, workspace_id=None):
     if (method, path) in GUEST_GLOBAL_ALLOWED:
         return True
@@ -38,12 +33,7 @@ def guest_path_allowed(method, path, workspace_id=None):
         return False
     if '/agent/' in path:
         if method == 'GET':
-            return path == match.group(0) + '/agent/models' or any(pattern.fullmatch(path) for pattern in GUEST_AGENT_READ)
-        if method == 'POST':
-            if path in {match.group(0) + '/agent/conversations', match.group(0) + '/agent/runs'}:
-                return True
-            action = re.fullmatch(r'/api/workspaces/\d+/agent/runs/[^/]+/requirements/[^/]+/([^/]+)', path)
-            return bool(action and action.group(1) in GUEST_AGENT_MUTATIONS)
+            return any(pattern.fullmatch(path) for pattern in GUEST_AGENT_READ)
         return False
     if re.match(r'^/api/workspaces/\d+/(?:semantic/users|pipeline/actors)(?:/|$)', path):
         return False
@@ -133,8 +123,8 @@ def enter_guest(request: Request, response: Response, db=Depends(db_session)):
         raise HTTPException(503, '访客演示空间尚未准备好，请稍后再试')
     from .db import User as UserModel
     guest_user = db.get(UserModel, snapshot.user_id)
-    if not verified_guest_snapshot(db, guest_user, snapshot.workspace_id) or not guest_source_for(db, guest_user, snapshot.workspace_id):
-        raise HTTPException(503, '访客电商副本尚未完成安全的只读模型配置')
+    if not guest_user or guest_user.role != 'guest' or not guest_user.enabled:
+        raise HTTPException(503, '访客演示空间尚未完成安全配置')
     # Serialize issuance on PostgreSQL; the row lock prevents concurrent cap bypass.
     db.execute(select(GuestSnapshot).where(GuestSnapshot.id == 1).with_for_update())
     cutoff = now()
