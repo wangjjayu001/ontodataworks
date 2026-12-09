@@ -29,6 +29,13 @@ PR scope：`agent`；GitHub 标签：`module:agent`。
 - `frontend/src/KnowledgeEvaluationUi.jsx`
 - `frontend/src/v13.css`
 - `integrations/meridian/**`
+- `backend/app/evaluation_*.py`
+- `frontend/src/AutomaticEvaluation.jsx`
+- `frontend/src/automaticEvaluationModel.js`
+- `scripts/meridian_judge_executor.py`
+- `scripts/prepare_meridian_auto.py`
+- `scripts/validate_automatic_evaluation_live.py`
+- `scripts/manage_automatic_evaluation.py`
 
 ## 现有验证入口
 
@@ -44,6 +51,10 @@ PR scope：`agent`；GitHub 标签：`module:agent`。
 - `scripts/test_v13_workflow.py`
 - `frontend/tests/v13-navigation.test.mjs`
 - `scripts/validate_v13_live.py`
+- `scripts/test_automatic_evaluation.py`
+- `frontend/tests/automatic-evaluation.test.mjs`
+- `scripts/validate_automatic_evaluation_controls_live.py`
+- `scripts/test_bridge_prewarm.py`
 
 ## 接口与评审边界
 

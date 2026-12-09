@@ -36,7 +36,7 @@ def main():
     def save():out.write_text(json.dumps(report,ensure_ascii=False,indent=2,default=str)+"\n",encoding="utf-8")
     def check(name,detail):
         report["tests"].append({"name":name,"passed":True,"detail":detail});save();print("PASS "+name,flush=True)
-    api=Client("http://127.0.0.1:19090")
+    api=Client("https://localhost")
     credentials=json.loads((ROOT/"local/credentials.json").read_text("utf-8"));api.login(credentials["admin_username"],credentials["admin_password"]);del credentials
     def call(path,method="GET",body=None,status=200,version=None):
         value,receipt=api.request(path,method,body,status,version);report["http_receipts"].append(receipt);save();return value

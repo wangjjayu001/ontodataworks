@@ -8,7 +8,13 @@
 
 本 README 专注源码部署与验证。当前基于 React 18、FastAPI、PostgreSQL；DataWorks 指能力体系参考，阿里云 DataWorks OpenAPI/SDK、MaxCompute 接口尚未接入，详见[能力映射](docs/features/dataworks-capabilities.md)。
 
+登录连续输错五次后会锁定三十分钟。登录页包含免账号访客入口，可浏览独立电商验证空间和模拟问数结果；访客权限和数据安全设计见[访客空间说明](docs/deployment/guest-demo.md)。
+
 v1.2 新增数据地图表工作页、表级/字段级血缘和问数确认后的步骤定位；见[功能说明](docs/features/data-map-lineage.md)与[验收范围](docs/reports/2026-11-26-v12-data-map-lineage.md)。
+
+自动评测提供独立任务、日志/重放、定时/实时、批次、完整模型评分和人工复核，见[功能说明](docs/features/v13-knowledge-evaluation.md)、[专用服务部署与启停](docs/deployment/automatic-evaluation.md)。
+
+当前源码发布版本为 **v1.3.2**，更新内容与验收范围见[发布说明](docs/releases/v1.3.2.md)。
 
 ## 1. 环境要求
 
@@ -16,7 +22,7 @@ v1.2 新增数据地图表工作页、表级/字段级血缘和问数确认后�
 - Python 3.12；Node.js 22 LTS、pnpm 10.11.0。
 - 完整模型模式另需已安装、已登录并能独立使用的 Codex CLI；仅平台模式无需模型认证。
 
-默认入口仅监听 `127.0.0.1:19090`，API/数据库不映射宿主端口。现有版本是本地技术验证工作台；真实生产执行与隔离条件见[配置及运行边界](docs/deployment/configuration.md)。
+默认 HTTPS 入口仅监听 `127.0.0.1:443`，原 HTTP `127.0.0.1:19090` 跳转到 HTTPS，API/数据库不映射宿主端口。免费的 Cloudflare Quick Tunnel 会生成随机临时公网网址；每次启动后在 `local/public-domain-url.txt` 查看。操作步骤见[本地 HTTPS 与自动启动](docs/deployment/local-https-autostart.md)。现有版本是本地技术验证工作台；真实生产执行与隔离条件见[配置及运行边界](docs/deployment/configuration.md)。
 
 ## 2. 获取源码与准备配置
 
@@ -68,11 +74,13 @@ $env:ONTODATAWORKS_DOCKER = 'D:\Docker\resources\bin\docker.exe'
 .\Manage-Workbench.ps1 -Action Verify
 ```
 
-打开 [http://127.0.0.1:19090](http://127.0.0.1:19090)。仅平台模式不会验证模型或受理真实问数的完整模型链路；完整模式会从 API 和 Agent worker 分别验证实时模型目录。目录就绪不等于一次取数成功。
+打开 [https://localhost](https://localhost) 或 [https://127.0.0.1](https://127.0.0.1)。首次 Start 会生成本机证书并将根证书安装到当前 Windows 用户信任库，Python 环境需包含 `backend/requirements.txt`。登录后安装随系统启动及每分钟恢复的计划任务，见[本地 HTTPS 与自动启动](docs/deployment/local-https-autostart.md)。仅平台模式不会验证模型或受理真实问数的完整模型链路；完整模式会从 API 和 Agent worker 分别验证实时模型目录。目录就绪不等于一次取数成功。
 
 首次工作空间为空；请按[功能手册](docs/features/README.md)登记数据源、采集目录、维护模型和语义资产。已有冻结 metadata seed 仅用于专项开发回归，不自动导入默认空间。
 
 ## 5. 日常管理
+
+需要随 Windows 登录、Docker 恢复一同启动模型时，完整模式验证后运行 `./scripts/Install-WorkbenchAutostart.ps1`。任务每分钟检查并恢复；手动 Stop 会暂停自动恢复，Start/Restart 恢复。证书、任务卸载和登录条件见[本地 HTTPS 与自动启动](docs/deployment/local-https-autostart.md)。
 
 ```powershell
 .\Manage-Workbench.ps1 -Action Status
@@ -116,8 +124,4 @@ third-party-licenses/  第三方许可原文
 
 从 [CONTRIBUTING.md](CONTRIBUTING.md) 开始，一个 PR 对应明确模块和验收结果。当前源码公开可见，原创代码沿用 [LICENSE](LICENSE) 的授权说明，尚未选择公共开源许可证；第三方组件保留[各自许可](THIRD_PARTY_NOTICES.md)。
 
-## v1.3.1 知识库与问数评测
-
-知识文档支持上传、结构预览、证据发布及问数召回。问数会话可创建模型重放，继续完成受控执行后提交 Meridian 评分，并进行人工打标。
-
-使用方式见[功能说明](docs/features/v13-knowledge-evaluation.md)，服务配置见[Meridian 适配](integrations/meridian/README.md)。真实裁判模型需单独配置，验收范围见[v1.3.1 发布记录](docs/reports/2026-12-02-v131-release.md)。
+访客可通过免账号入口编辑隔离的电商验证空间；智能问数仅显示模拟案例。访客边界、登录锁定、备份与手动启停参见[访客演示说明](docs/deployment/guest-demo.md)。

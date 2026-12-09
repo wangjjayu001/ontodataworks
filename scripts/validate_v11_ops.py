@@ -45,7 +45,7 @@ from app.migrate_v5 import main
 main();main()
 from app.db import engine
 from sqlalchemy import text
-with engine.connect() as c: assert c.execute(text('SELECT max(version) FROM wb_schema_version')).scalar()==5
+with engine.connect() as c: assert c.execute(text('SELECT max(version) FROM wb_schema_version')).scalar()>=5
 print('additive v5 migration repeated successfully on restored copy')
 """
 compose('run','--rm','--no-deps','api','python','-c',script)

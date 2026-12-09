@@ -48,6 +48,10 @@ CODEX_BRIDGE_TOKEN_FILE=/run/secrets/codex_bridge_token
 
 ## 运行约束与测试
 
+模型目录首次加载后，桥接为当前模型预热最多两个独立 CLI 进程及空的 ephemeral thread。每次模型运行独占其中一个，使用后销毁并在后台补充，不回收有用户输入的进程。模型变更重建空闲池；推理强度和服务档位仍按每次 turn 显式传入。目录刷新也使用尚无用户输入的预热会话。预热增加最多两个空闲进程的内存占用，服务刚启动或切换模型时的请求可能等待预热。
+
+运行回执新增 `timings.connect_ms`（桥接受理至 turn/start 确认）和 `timings.generation_ms`（之后到结构化结果校验完成）。运行预算仍为自请求受理起 135 秒，空闲预热时间不占预算；双请求并发上限不变。Windows 管理脚本停止桥接时同时终止该受管桥接的 app-server 子进程。复现对比可使用 `scripts/benchmark_model_connection.py --before <优化前源码路径>`，只发送合成事实；验收见[性能报告](../docs/reports/2026-12-07-performance.md)。
+
 桥接只开放带服务 token 的 `/health /models /invoke /cancel` 及请求阶段查询 `/requests/{request_id}`；拒绝浏览器 Origin、未知参数、过大请求及原始 command/fs/config/account RPC。每次模型步骤使用新临时 cwd 和 ephemeral thread，禁用已知 shell/exec/apps/plugins/browser/computer/image/multi-agent 等 feature；没有 dynamicTools，发现任何 server tool/approval 请求或工具 item 即拒绝/结束步骤。stderr 仅留内存，HTTP 错误不返回宿主路径或原始响应。
 
 上述 feature 和回调控制不等于已经证明 OS/网络隔离。服务仅接受 synthetic/public 分类，生产/机密分类失败关闭；调用方必须核实材料类别，不能仅把真实敏感材料改标签为 synthetic。当前工作空间真实查询使用本地合成数仓，**不向模型发送结果明细、结果数值、数据源凭据或用户文件**。模型仅解析问句；语义回源、规划、授权和执行在后端进行。

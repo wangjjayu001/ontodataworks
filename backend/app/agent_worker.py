@@ -95,13 +95,26 @@ def pinned_model_vocabulary(db, wid, user, deployment):
     return result
 
 
-def normalize_intent(item, original):
+def requires_business_filter(question):
+    # Explicit time-field selection is represented by the time slots. Saying
+    # there are no additional filters must not create a missing business filter.
+    text = re.sub(r"不(?:增加|附加|设置)(?:其他|额外)(?:筛选|过滤)条件", "", question)
+    text = re.sub(r"无其他(?:筛选|过滤)(?:条件)?|仅统计指定单日快照", "", text)
+    text = re.sub(r"按(?:[\w.]+表的)?[A-Za-z_][A-Za-z0-9_.]*(?:字段)?(?:筛选|过滤)(?:日期|时间)", "", text)
+    text = re.sub(r"(?:按|以)\s*[A-Za-z_][A-Za-z0-9_.]*\s*(?:字段)?\s*(?:在源表中(?:实际)?存储的)?(?:日期|时间)(?:进行)?(?:筛选|过滤)", "", text)
+    text = re.sub(r"按(?:该字段|上述时间字段|时间字段).{0,16}(?:日期|时间)(?:筛选|过滤)", "", text)
+    return bool(re.search(r"只(?:统计|计算|看|要)|仅(?:统计|计算|看)|排除|不包括|不包含|筛选|过滤|where\b", text, re.I))
+
+
+def normalize_intent(item, original, constraint_text=None):
     question = item.get("question") or original
+    constraints = original if constraint_text is None else constraint_text
+    from .agent_clarification import business_negative_terms
     result = {"question": question, "metric_terms": item.get("metric_terms", []),
         "dimension_terms": item.get("dimension_terms", []), "dimension_ids": [], "unresolved_dimension_terms": [],
         "start": item.get("start"), "end_exclusive": item.get("end_exclusive"),
         "timezone": "SOURCE", "time_event": item.get("time_event"),
-        "filters": item.get("filters", []), "negative_terms": item.get("negative_terms", []),
+        "filters": item.get("filters", []), "negative_terms": business_negative_terms(item.get("negative_terms", [])),
         "analysis": copy.deepcopy(item.get("analysis") or {"kind": "NONE", "base_period": {"start": None, "end_exclusive": None}, "comparison_period": {"start": None, "end_exclusive": None}, "measures": []}),
         "depends_on_requirement_ids": [], "original_question": original}
     from .agent_clarification import category_is_filter_only
@@ -113,7 +126,7 @@ def normalize_intent(item, original):
         result["requested_time_event"] = explicit_event.group()
     if re.search(r"(?:订单|支付|发货).{0,3}状态|已(?:支付|付款|完成|取消|退款)|未(?:支付|付款|发货)|退款订单|取消订单", question):
         return result, [], {"code": "STATUS_SEMANTICS_UNSUPPORTED", "message": "当前映射尚未实现该业务状态筛选或分组，不能忽略条件后返回总计"}
-    if re.search(r"只(?:统计|计算|看|要)|仅(?:统计|计算|看)|排除|不包括|不包含|筛选|过滤|where\b", question, re.I) and not result["filters"] and not result["negative_terms"]:
+    if requires_business_filter(constraints) and not result["filters"] and not result["negative_terms"]:
         return result, [], {"code": "FILTER_EXTRACTION_INCOMPLETE", "message": "原问题含筛选或排除条件，但尚未得到完整结构化条件，请重新明确后查询"}
     if re.search(r"买家状态|客户状态|用户状态", question):
         return result, [], {"code": "BUYER_STATUS_ASSET_MISSING", "message": "当前没有已治理的买家业务状态维度，请说明活跃、认证或生命周期状态；地区代码不能替代买家状态"}
@@ -196,7 +209,7 @@ def parse_job(job_id):
 
 
 def clarification_job(job_id):
-    from .agent_clarification import clarified_question, merge_clarified_intent, confirmed_choices
+    from .agent_clarification import clarified_question, user_constraint_text, merge_clarified_intent, confirmed_choices
     from .agent_planner import normalize_metadata_candidate
     from .model_runtime import refine_intent
     with SessionLocal() as db:
@@ -224,7 +237,7 @@ def clarification_job(job_id):
         selection, request_id=job_id, progress_callback=lambda phase: model_progress(job_id, phase, 'clarification'))
     error = None
     try:
-        intent, clarifications, error = normalize_intent(output['output']['intent'], question)
+        intent, clarifications, error = normalize_intent(output['output']['intent'], question, user_constraint_text(previous))
         intent, clarifications = merge_clarified_intent(previous, intent, clarifications)
     except PlanningBlocked as exc:
         intent, clarifications = previous['intent_frame'], []
@@ -259,7 +272,9 @@ def metadata_model_context(discovery, max_bytes=160000):
     tables=[]
     for table in context.get('tables',[])[:50]:
         item={k:table.get(k) for k in ('catalog_snapshot_id','datasource_id','dataset_id','table_label',
-            'table_definition','logical_locator','schema_fingerprint','match_status','key_constraints')}
+            'table_definition','logical_locator','namespace','physical_name','schema_fingerprint','match_status','key_constraints')}
+        if item.get('namespace') and item.get('physical_name'):
+            item['physical_locator'] = item['namespace'] + '.' + item['physical_name']
         item['fields']=[]
         for field in table.get('fields',[])[:80]:
             item['fields'].append({k:field.get(k) for k in ('field_id','name','name_zh','definition','aliases',

@@ -85,6 +85,7 @@ def walk_refs(value, path=""):
 def semantic_access(db, wid, user, write=False):
     workspace_access(db, user, wid)
     if not user.enabled:failure("BLOCKED_PERMISSION","身份已停用",403)
+    if user.role == 'guest':return
     if user.role=="admin":return
     assigned=db.scalar(select(SemanticAssignment.user_id).where(SemanticAssignment.workspace_id==wid,SemanticAssignment.user_id==user.id,SemanticAssignment.active==1).limit(1))
     policies=db.scalars(select(SemanticPolicy).where(SemanticPolicy.workspace_id==wid,SemanticPolicy.active==1)).all()
@@ -107,6 +108,12 @@ def active_policy(db,wid,pref):
 
 
 def can_read_asset(db,wid,user,asset):
+    if user.role == 'guest':
+        try:
+            workspace_access(db,user,wid)
+            return True
+        except HTTPException:
+            return False
     policy=active_policy(db,wid,asset["policy_ref"])
     if policy:return policy_allows(policy,user)
     # Unknown local technical drafts are only visible to administrators; an
@@ -115,6 +122,9 @@ def can_read_asset(db,wid,user,asset):
 
 
 def require_steward(db,wid,user,asset_id):
+    if user.role == 'guest':
+        workspace_access(db,user,wid)
+        return
     if user.role!="admin" and not assignment(db,wid,user,"STEWARD",asset_id):
         failure("BLOCKED_PERMISSION","没有该资产的维护职责",403)
 
@@ -176,6 +186,19 @@ def resolve_physical(db, wid, target, snapshot_cache=None):
 
 
 def can_read_physical(db,wid,user,target,scope="local_validation",snapshot_cache=None):
+    if user.role == 'guest':
+        try:
+            from .guest import guest_source_for, verified_guest_snapshot, guest_snapshot_allows_field
+            snapshot=verified_guest_snapshot(db,user,wid)
+            source=guest_source_for(db,user,wid,target.get("datasource_id"))
+            if not snapshot or not source:
+                return False
+            if "field_id" not in target:
+                return True
+            dataset=resolve_physical(db,wid,{k:v for k,v in target.items() if k!="field_id"},snapshot_cache)
+            return guest_snapshot_allows_field(snapshot,dataset,target["field_id"])
+        except HTTPException:
+            return False
     try:
         dataset=resolve_physical(db,wid,{k:v for k,v in target.items() if k!="field_id"},snapshot_cache)
         policies=[dataset["policy_ref"]]
@@ -198,7 +221,9 @@ def check_bundle_access(db,wid,user,bundle):
     if bundle.get("workspace_id")!=wid:failure("BLOCKED_PERMISSION","运行工作空间不一致",403)
     release=db.get(SemanticRelease,bundle.get("release_id"));index=db.get(SemanticIndex,bundle.get("index_snapshot_id"))
     if not release or not index or release.workspace_id!=wid or index.workspace_id!=wid or release.content_hash!=bundle.get("release_hash") or index.content_hash!=bundle.get("index_snapshot_hash") or index.release_id!=release.id or index.release_hash!=release.content_hash or sha(release.content)!=release.content_hash or sha(index.content)!=index.content_hash:failure("INDEX_RELEASE_MISMATCH","固定发布和索引已不可验证",409)
-    if release.scope=="local_validation" and user.role!="admin":failure("BLOCKED_PERMISSION","本地技术验证权限已失效",403)
+    if release.scope=="local_validation" and user.role!="admin":
+        from .guest import guest_source_for
+        if not guest_source_for(db,user,wid):failure("BLOCKED_PERMISSION","本地技术验证权限已失效",403)
     snapshot_cache={}
     for candidate in bundle.get("candidates",[]):
         target=candidate["target_ref"]
@@ -488,7 +513,9 @@ def current_assets(db,wid):
 
 def get_deployment(db,wid,user,environment="local_validation"):
     semantic_access(db,wid,user)
-    if environment=="local_validation" and user.role!="admin":failure("BLOCKED_PERMISSION","本地技术验证部署仅对管理员开放",403)
+    if environment=="local_validation" and user.role!="admin":
+        from .guest import guest_source_for
+        if not guest_source_for(db,user,wid):failure("BLOCKED_PERMISSION","本地技术验证部署仅对管理员开放",403)
     row=db.get(SemanticDeployment,(wid,environment))
     if not row:return None
     release=db.get(SemanticRelease,row.release_id);index=db.get(SemanticIndex,row.index_snapshot_id)
@@ -797,7 +824,9 @@ def retrieve(db,wid,user,run_id,requirement_id,intent,pinned_deployment=None,*,r
     expected_ih=dep.get("index_snapshot_hash",dep.get("index_snapshot_ref",{}).get("content_hash"))
     if not release or not index or release.workspace_id!=wid or index.workspace_id!=wid or release.content_hash!=expected_rh or index.content_hash!=expected_ih or sha(release.content)!=expected_rh or sha(index.content)!=expected_ih or index.release_id!=release.id or index.release_hash!=expected_rh:
         failure("INDEX_RELEASE_MISMATCH","运行固定发布和索引不一致",409)
-    if release.scope=="local_validation" and user.role!="admin":failure("BLOCKED_PERMISSION","本地技术问数仅对管理员开放",403)
+    if release.scope=="local_validation" and user.role!="admin":
+        from .guest import guest_source_for
+        if not guest_source_for(db,user,wid):failure("BLOCKED_PERMISSION","本地技术问数仅对管理员或独立访客副本开放",403)
     query=intent.get("query_text") or intent.get("text") or intent.get("question") or ""
     if not isinstance(query,str) or not query.strip() or len(query)>8000:failure("SCHEMA_INVALID","检索问题必须是1到8000字文本",422)
     metric_hint=intent.get("metric_id") or intent.get("metric")

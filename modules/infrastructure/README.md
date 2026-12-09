@@ -31,6 +31,15 @@ PR scope：`infrastructure`；GitHub 标签：`module:infrastructure`。
 - `.node-version`
 - `.python-version`
 - `scripts/prepare_local.py`
+- `scripts/prepare_https.py`
+- `scripts/test_local_https.py`
+- `scripts/*Https.ps1`
+- `scripts/*PublicDomain.ps1`
+- `scripts/*CloudflareDomain.ps1`
+- `scripts/Start-CloudflareQuickTunnel.ps1`
+- `scripts/*Autostart.ps1`
+- `scripts/workbench_autostart.py`
+- `scripts/public-tunnel/**`
 - `scripts/runtime.py`
 - `scripts/run_tests.py`
 - `scripts/check_repository.py`
@@ -43,11 +52,14 @@ PR scope：`infrastructure`；GitHub 标签：`module:infrastructure`。
 - `scripts/rebuild_semantic_repaired_live.py`
 - `scripts/validate*.py`
 - `scripts/retrieval-live-cases.v1.json`
+- `backend/app/prepare_guest.py`
+- `backend/app/migrate_guest.py`
 
 ## 现有验证入口
 
 - `scripts/check_repository.py`
 - `scripts/run_tests.py`
+- `scripts/test_guest_access.py`
 
 ## 接口与评审边界
 

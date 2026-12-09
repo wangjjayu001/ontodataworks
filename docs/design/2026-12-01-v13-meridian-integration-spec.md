@@ -75,6 +75,8 @@ runner 地址来自服务端白名单注册；任务只能选 runner_id，不能
 
 平台 /evaluations/tasks、/runs、/annotations 返回来源系统与 revision，但用户不必理解双系统；/datasets、/fixtures、/business-assertions、/decisions、/promotions 由平台处理。原生已有 /api/evals、/api/annotations、/api/vector/search 等是复用实现依据，不是新增外部协议已完成的证明。
 
+2026-12-04自动评测对齐补充：task/候选预览/编辑启停删除、批次/停止、结果分页筛选/详情/重评、模型与rule选项、Cron预览、统计和消耗等均需在平台BFF与Meridian外部路径承接，具体见[AE01–AE24](../reports/2026-12-04-automatic-evaluation-parity-audit.md)。任务模式LOG_REVIEW/REPLAY分别绑定EvidenceProvider或RunnerAdapter，再共用judge与标注。当前`/api/internal/ontodataworks/v1/cases/...`补丁只有案例级attempt/annotation，不是这些完整任务API的实现。
+
 ### 4.1 执行命令示意
 
 以下为字段示意，ref/hash 在运行时解析到不可变对象，不含真实数据或凭据。完整 JSON Schema 由 WP01 在实现前冻结，版本与指纹进入握手回执。

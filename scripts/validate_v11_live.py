@@ -19,7 +19,7 @@ def check(name,condition=True,**evidence):
 
 creds=json.loads((ROOT/'local/credentials.json').read_text(encoding='utf-8'))
 c=Client();c.login(creds['admin_username'],creds['admin_password'])
-check('schema_v5',c.call('/health')['schema_version']==5)
+check('schema_at_least_v5',c.call('/health')['schema_version']>=5)
 check('v1_existing_catalog',len(c.call('/workspaces/3/assets'))>=42)
 w=c.call('/workspaces','POST',{'name':'V1.1 联动验收 '+STAMP,'description':'独立合成数据，源库与目标库均隔离'})
 wid=w['id'];base=f'/workspaces/{wid}'
@@ -188,7 +188,7 @@ p('/definitions/'+str(service['id'])+'/test','POST',{'parameters':{'region':'eas
 p('/definitions/'+str(service['id'])+'/release','POST',{'enabled':True})
 consumer=p('/consumers','POST',{'name':'验收消费应用','principal_id':viewer['id'],'service_ids':[service['id']]})
 def invoke(token,region='east',expected=200):
-    req=urllib.request.Request('http://127.0.0.1:19090/api/data-services/'+str(service['id'])+'/invoke',data=json.dumps({'parameters':{'region':region}}).encode(),headers={'Content-Type':'application/json','Authorization':'Bearer '+token},method='POST')
+    req=urllib.request.Request('https://localhost/api/data-services/'+str(service['id'])+'/invoke',data=json.dumps({'parameters':{'region':region}}).encode(),headers={'Content-Type':'application/json','Authorization':'Bearer '+token},method='POST')
     try:r=urllib.request.urlopen(req,timeout=35)
     except urllib.error.HTTPError as exc:r=exc
     assert r.code==expected,(r.code,r.read().decode()[:300]);return json.load(r)
@@ -229,10 +229,10 @@ check('issue_close_requires_real_retest',issue['status']=='CLOSED')
 p('/governance/'+str(issue['id']),'DELETE');check('issue_delete_keeps_history')
 p('/governance/'+str(analysis['id']),'DELETE');check('analysis_delete_archives')
 # CSV downloads perform a fresh controlled query, rather than serving cached data.
-req=urllib.request.Request('http://127.0.0.1:19090/api'+base+'/pipeline/export',data=json.dumps({'datasource_id':source_ids['reader'],'sql':'SELECT id,amount FROM pipe.ods_orders ORDER BY id'}).encode(),headers={'Content-Type':'application/json','X-CSRF-Token':c.csrf,'Origin':'http://127.0.0.1:19090'},method='POST')
+req=urllib.request.Request('https://localhost/api'+base+'/pipeline/export',data=json.dumps({'datasource_id':source_ids['reader'],'sql':'SELECT id,amount FROM pipe.ods_orders ORDER BY id'}).encode(),headers={'Content-Type':'application/json','X-CSRF-Token':c.csrf,'Origin':'https://localhost'},method='POST')
 response=c.opener.open(req);csv_text=response.read().decode('utf-8-sig');check('csv_export_reexecutes_with_source_id',len(csv_text.splitlines())==6 and bool(response.headers.get('X-Query-Id')))
 import io,zipfile,xml.etree.ElementTree as ET
-req=urllib.request.Request('http://127.0.0.1:19090/api'+base+'/pipeline/export',data=json.dumps({'datasource_id':source_ids['reader'],'sql':'SELECT id,amount FROM pipe.ods_orders ORDER BY id','format':'xlsx'}).encode(),headers={'Content-Type':'application/json','X-CSRF-Token':c.csrf,'Origin':'http://127.0.0.1:19090'},method='POST')
+req=urllib.request.Request('https://localhost/api'+base+'/pipeline/export',data=json.dumps({'datasource_id':source_ids['reader'],'sql':'SELECT id,amount FROM pipe.ods_orders ORDER BY id','format':'xlsx'}).encode(),headers={'Content-Type':'application/json','X-CSRF-Token':c.csrf,'Origin':'https://localhost'},method='POST')
 response=c.opener.open(req)
 with zipfile.ZipFile(io.BytesIO(response.read())) as xlsx:
     sheet=ET.fromstring(xlsx.read('xl/worksheets/sheet1.xml'));provenance=ET.fromstring(xlsx.read('xl/worksheets/sheet2.xml'))

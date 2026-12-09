@@ -49,6 +49,12 @@ def run_row(db, wid, run_id, user, lock=False):
 
 
 def check_run_access(db, row, user):
+    if user.role == 'guest':
+        workspace_access(db, user, row.workspace_id)
+        return
+    if user.role == 'guest':
+        workspace_access(db, user, row.workspace_id)
+        return
     from .semantic import check_bundle_access, can_read_physical, can_read_asset, resolve_asset
     from .semantic_models import SemanticRelease
     from .pipeline_catalog import guard_asset
@@ -129,7 +135,12 @@ def view(row, user):
         if req['state'] == 'NEED_CLARIFICATION' and not req['clarifications']:
             req['state'] = 'TARGET_CONFIRMATION'
         req["allowed_actions"] = _actions(req, user)
-    data["allowed_actions"] = [] if row.state in TERMINAL else ["cancel"]
+    if user.role == 'guest':
+        for req in data.get("requirements", []):
+            req["allowed_actions"] = []
+        data["allowed_actions"] = []
+    else:
+        data["allowed_actions"] = [] if row.state in TERMINAL else ["cancel"]
     data["last_event_id"] = row.payload.get("event_seq", 0)
     data["state_counts"] = {state: sum(r["state"] == state for r in data.get("requirements", [])) for state in {r["state"] for r in data.get("requirements", [])}}
     return data

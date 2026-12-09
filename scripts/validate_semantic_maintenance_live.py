@@ -28,7 +28,7 @@ def walk(value):
 
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument("--base",default="http://127.0.0.1:19090");parser.add_argument("--output",default=str(ROOT/"evidence/v1.0/semantic-maintenance-live.json"));parser.add_argument("--deploy-workspace3",action="store_true");args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument("--base",default="https://localhost");parser.add_argument("--output",default=str(ROOT/"evidence/v1.0/semantic-maintenance-live.json"));parser.add_argument("--deploy-workspace3",action="store_true");args=parser.parse_args()
     report={"suite":"semantic-maintenance-live/2","started_at":time.strftime("%Y-%m-%dT%H:%M:%S%z"),"tests":[],"http_receipts":[],"errors":[],"model_calls":0,"warehouse_queries":0,"production_approvals_created":0}
     def check(name,detail):report["tests"].append({"name":name,"passed":True,"detail":detail})
     admin=Client(args.base)

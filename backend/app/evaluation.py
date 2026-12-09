@@ -21,7 +21,7 @@ from .security import db_session, identity, workspace_access
 
 router = APIRouter(prefix="/api/workspaces/{wid}/evaluation", tags=["evaluation"])
 PROTOCOL = "ontodataworks-meridian/1.0"
-SCOREABLE = {"DELIVERED", "MODEL_FAILED", "EXECUTION_FAILED", "CANCELLED", "BLOCKED_EVIDENCE", "GOVERNANCE_REQUIRED"}
+SCOREABLE = {"DELIVERED", "MODEL_FAILED", "EXECUTION_FAILED", "CANCELLED", "BLOCKED_EVIDENCE", "GOVERNANCE_REQUIRED", "BLOCKED_POLICY", "BLOCKED_PERMISSION", "SOURCE_STALE"}
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -267,7 +267,7 @@ def annotate(wid: int, run_id: str, body: AnnotationInput, request: WebRequest,
     case = register(row, user)
     if body.attempt_id and not any(
         attempt["id"] == body.attempt_id and attempt["state"] == "SUCCEEDED"
-        and attempt["replay_run_id"] == body.replay_run_id for attempt in case.get("attempts", [])
+        and attempt["replay_run_id"] == (body.replay_run_id or row.id) for attempt in case.get("attempts", [])
     ):
         fail("ANNOTATION_TARGET_INVALID", "评测结果不属于所选运行或尚未完成", 422)
     revision = canonical_hash({"case": case_ref(row), "actor": user.id, "key": key})

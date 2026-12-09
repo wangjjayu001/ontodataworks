@@ -1,3 +1,6 @@
+import {Segmented} from 'antd';
+import {UiDetails,UiFieldset} from './UiControls.jsx';
+import {UiSelect,UiInput,UiTextarea,UiButton} from './UiControls.jsx';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Database, FileText, Plus, RefreshCw, Upload} from 'lucide-react';
 import {Badge, Button, Field} from './WorkspaceUi.jsx';
@@ -86,11 +89,8 @@ function KnowledgeImport({request, mode, onClose, onSaved}) {
   <Button primary={!preview} disabled={busy || !valid} onClick={() => submit(false)}>预览结构</Button>
   {preview && <Button primary disabled={busy} onClick={() => submit(true)}>保存草稿</Button>}
  </>}>
-  <div className="v13-segments v13-segments--fill" role="group" aria-label="文档创建方式">
-   <button type="button" aria-pressed={tab === 'manual'} disabled={busy} onClick={() => selectTab('manual')}>手动创建</button>
-   <button type="button" aria-pressed={tab === 'upload'} disabled={busy} onClick={() => selectTab('upload')}>上传文件</button>
-  </div>
-  <fieldset className="v13-fields" disabled={busy}>
+  <Segmented block className="ui-segments" aria-label="文档创建方式" disabled={busy} value={tab} onChange={selectTab} options={[{value:"manual",label:"手动创建"},{value:"upload",label:"上传文件"}]}/>
+  <UiFieldset className="v13-fields" disabled={busy}>
    {tab === 'upload' && <label className="v13-upload" onDragOver={event => event.preventDefault()} onDrop={event => {
     event.preventDefault();
     if (event.dataTransfer.files.length === 1) readFile(event.dataTransfer.files[0]);
@@ -98,24 +98,24 @@ function KnowledgeImport({request, mode, onClose, onSaved}) {
    }}>
     <Upload size={23} /><strong>{fileName || '点击或拖拽文件到此处'}</strong>
     <small>Markdown、TXT、JSON、CSV · UTF-8</small>
-    <input aria-label="上传知识文件" type="file" accept=".md,.markdown,.txt,.csv,.json" onChange={event => {
+    <UiInput aria-label="上传知识文件" type="file" accept=".md,.markdown,.txt,.csv,.json" onChange={event => {
      readFile(event.target.files[0]); event.target.value = '';
     }} />
    </label>}
    <div className="v13-form-grid">
-    <Field label="名称" required><input value={title} maxLength={200} onChange={event => change(setTitle, event.target.value)} placeholder="例如：订单结算口径" /></Field>
-    <Field label="格式"><select value={format} onChange={event => change(setFormat, event.target.value)}>
+    <Field label="名称" required><UiInput value={title} maxLength={200} onChange={event => change(setTitle, event.target.value)} placeholder="例如：订单结算口径" /></Field>
+    <Field label="格式"><UiSelect value={format} onChange={event => change(setFormat, event.target.value)}>
      {Object.entries(formatLabels).map(([id, label]) => <option value={id} key={id}>{label}</option>)}
-    </select></Field>
+    </UiSelect></Field>
    </div>
-   <Field label="关联已部署指标"><select value={metricId} onChange={event => change(setMetricId, event.target.value)}>
+   <Field label="关联已部署指标"><UiSelect value={metricId} onChange={event => change(setMetricId, event.target.value)}>
     <option value="">独立知识条目</option>
     {metrics.map(metric => <option key={metric.id} value={metric.id}>{metric.name}</option>)}
-   </select></Field>
+   </UiSelect></Field>
    {tab === 'manual' && <Field label="内容" required hint={format === 'markdown' ? '按标题分段。' : '使用 title 和 text 字段。'}>
-    <textarea rows={8} value={content} maxLength={maxLength} onChange={event => change(setContent, event.target.value)} placeholder="在此编写初始内容…" />
+    <UiTextarea rows={8} value={content} maxLength={maxLength} onChange={event => change(setContent, event.target.value)} placeholder="在此编写初始内容…" />
    </Field>}
-  </fieldset>
+  </UiFieldset>
   {error && <p role="alert" className="form-error">{error}</p>}
   {preview && <section className="v13-section"><h3>结构预览 <small>{preview.units.length} 条</small></h3><KnowledgeUnits units={preview.units} /></section>}
  </WorkspaceDialog>;
@@ -175,15 +175,15 @@ export function KnowledgeWorkspace({request, go, refresh, notify}) {
    <aside aria-label="知识文档">
     <WorkspaceSearch value={query} onChange={setQuery} placeholder="搜索文档名称…" />
     <div className="v13-document-tools">
-     <select aria-label="发布状态" value={filter} onChange={event => setFilter(event.target.value)}>
+     <UiSelect aria-label="发布状态" value={filter} onChange={event => setFilter(event.target.value)}>
       <option value="all">全部文档</option><option value="draft">草稿</option><option value="published">已发布</option>
-     </select>
-     <button className="text-link" onClick={() => setMode('upload')}><Upload size={13} />导入仓库</button>
+     </UiSelect>
+     <UiButton className="text-link" onClick={() => setMode('upload')}><Upload size={13} />导入仓库</UiButton>
     </div>
-    <nav aria-label="文档列表">{visible.map(item => <button key={item.source_id}
+    <nav aria-label="文档列表">{visible.map(item => <UiButton key={item.source_id}
      aria-current={currentId === item.source_id ? 'true' : undefined} onClick={() => {setSelectedId(item.source_id); setError('');}}>
      <FileText size={14} /><span title={item.title}>{item.title}</span><i className={item.published ? 'published' : ''} title={item.published ? '已发布' : '草稿'} />
-    </button>)}</nav>
+    </UiButton>)}</nav>
     {!visible.length && <p className="v13-empty">{sources ? '暂无文档' : error ? '文档列表读取失败' : '正在读取文档…'}</p>}
    </aside>
    <section aria-label="文档详情" className="v13-document-detail">
@@ -195,14 +195,11 @@ export function KnowledgeWorkspace({request, go, refresh, notify}) {
       </div>
      </header>
      {detail?.source_id === currentId && <div className="v13-document-content">
-      <div className="v13-segments" role="group" aria-label="文档视图">
-       <button aria-pressed={!original} onClick={() => setOriginal(false)}>结构化条目</button>
-       <button aria-pressed={original} onClick={() => setOriginal(true)}>原文</button>
-      </div>
+      <Segmented aria-label="文档视图" value={original?"original":"structured"} onChange={value=>setOriginal(value==="original")} options={[{value:"structured",label:"结构化条目"},{value:"original",label:"原文"}]}/>
       {original ? <pre>{detail.original}</pre> : <KnowledgeUnits units={detail.units} />}
-      <details className="v13-evidence"><summary>来源信息</summary><p>{detail.source_id} · 修订 {detail.revision} · {formatLabels[detail.format]}</p>
+      <UiDetails className="v13-evidence"><summary>来源信息</summary><p>{detail.source_id} · 修订 {detail.revision} · {formatLabels[detail.format]}</p>
        <p>原文 SHA-256 <code>{detail.original_sha256}</code></p>
-      </details>
+      </UiDetails>
      </div>}
     </> : <p className="v13-empty">选择左侧文档查看</p>}
    </section>

@@ -167,13 +167,16 @@ class CliConfigurationTests(unittest.TestCase):
         bridge.catalog = None
         bridge.catalog_lock = threading.Lock()
         bridge.cli_version = "synthetic-test"
+        bridge.ready_sessions = None
+        bridge.pool_lock = threading.RLock()
         session = MagicMock()
         session.rpc.return_value = {"data": [
             {"id": "old-model", "isDefault": True},
             {"id": "gpt-test", "isDefault": False, "defaultReasoningEffort": "low",
              "supportedReasoningEfforts": [{"reasoningEffort": "high"}]}]}
-        with patch.object(bridge, "session", return_value=(session, self.home / "unused")):
+        with patch.object(bridge, "session", return_value=(session, self.home / "unused")), patch.object(bridge, "prepare_sessions") as prepare:
             catalog = bridge.models()
+        prepare.assert_called_once_with("gpt-test")
         selected = next(model for model in catalog["models"] if model["isDefault"])
         self.assertEqual(selected["id"], "gpt-test")
         self.assertEqual(selected["defaultReasoningEffort"], "high")

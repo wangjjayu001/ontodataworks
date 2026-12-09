@@ -9,6 +9,12 @@ pnpm --dir frontend build
 pnpm --dir frontend dev
 ```
 
-开发代理把 `/api` 转发到本机 19090；静态部署构建产物由 Nginx 挂载。页面分别在 main.jsx、SemanticAssets/SemanticWorkbench、SmartQuery、PipelineWorkspace/PipelineV11、ModelPublishing 中维护，详见[模块表](../docs/maintenance/modules.md)。
+开发代理把 `/api` 转发到本机 19090；静态部署构建产物由 Nginx 挂载。main.jsx 负责登录和身份恢复，Login.jsx 是轻量登录页，Workbench.jsx 装配登录后的工作台；业务页面通过 React.lazy 按路由加载。页面分别在 SemanticAssets/SemanticWorkbench、SmartQuery、PipelineWorkspace/PipelineV11、ModelPublishing 中维护，详见[模块表](../docs/maintenance/modules.md)。
+
+生产 Nginx 对静态文本启用 gzip；带构建指纹的 `/assets/` 缓存一年，HTML 继续重新验证。不要把全部第三方依赖重新合并为单一 vendor，否则登录入口又会被迫下载完整业务依赖。构建生成 `.vite/manifest.json` 供资源分析使用。[性能设计](../docs/design/2026-12-07-performance-design.md)说明验证口径和边界。
 
 UI 不持有平台或数仓密钥；模型目录为后端实时获取，文件中的历史目录不是运行时能力证明。
+
+界面采用 Ant Design 5.29.3，中文语言包与主题由 `UiProvider` 配置。基础交互统一通过 `UiControls.jsx`、`WorkspaceUi.jsx` 维护，页面样式只负责布局；不要覆盖 Ant 内部输入框、按钮或选择器的结构样式。选择器保留原业务事件中的字符串值和多选 `selectedOptions`，长文本使用两行选项与完整悬停提示，必填状态仍参与表单校验。
+
+开发服务器中的 `/tests/fixtures/ui-controls.html` 可检查必填、多选、零值与禁用行为。验收界面不进入生产构建。

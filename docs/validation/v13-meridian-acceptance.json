@@ -1,6 +1,6 @@
 {
   "schema_version": "v13-acceptance/1.0",
-  "updated_at": "2026-12-01",
+  "updated_at": "2026-12-04",
   "timezone": "Asia/Shanghai",
   "scope": "待实现的Meridian集成功能及链路；此文件是验收计划，不是执行结果",
   "source_of_truth": "docs/plans/2026-12-01-v13-knowledge-evaluation-loop-plan.md",
@@ -1049,7 +1049,8 @@
       "expected": [
         "无需二次登录",
         "上下文保留",
-        "无日志评测入口",
+        "LOG_REVIEW与REPLAY双模式可选且成绩用途明确区分",
+        "自动评测任务、批次、筛选、触发和详情按AE01–AE24逐项验收；仅单条评分不算完成",
         "技术密钥不进浏览器"
       ],
       "required_evidence": [

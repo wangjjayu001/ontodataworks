@@ -18,6 +18,7 @@ PR scope：`catalog`；GitHub 标签：`module:catalog`。
 - `frontend/src/CatalogLineage.jsx`
 - `frontend/src/catalogLineageModel.js`
 - `frontend/src/data-map.css`
+- `frontend/src/Workbench.jsx`
 
 ## 现有验证入口
 

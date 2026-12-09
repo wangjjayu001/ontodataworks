@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 import psycopg
 from psycopg import sql
 from .db import *
-from .security import identity, db_session, workspace_access, hash_password, verify_password
+from .security import identity, db_session, workspace_access, hash_password, verify_password, login_failure_count
 from .warehouse import cipher, connect, inspect_catalog, read_query, table_refs, model_ddl, IDENTIFIER, LAYERS
 
 # Capture legacy tables before new modules register their explicit-migration tables.
@@ -26,8 +26,10 @@ from .catalog_lineage import router as catalog_lineage_router
 from .agent import router as agent_router
 from .knowledge import router as knowledge_router
 from .evaluation import router as evaluation_router
+from .evaluation_tasks import router as automatic_evaluation_router
 from .pipeline import router as pipeline_router, service_router
 from . import pipeline_extensions
+from .guest import router as guest_router, install_guard as install_guest_guard
 
 
 @asynccontextmanager
@@ -48,14 +50,17 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="OntoDataWorks", version="1.3.1", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="OntoDataWorks", version="1.3.2", lifespan=lifespan, docs_url=None, redoc_url=None)
 app.include_router(semantic_router)
 app.include_router(agent_router)
 app.include_router(knowledge_router)
 app.include_router(evaluation_router)
+app.include_router(automatic_evaluation_router)
 app.include_router(catalog_lineage_router)
 app.include_router(pipeline_router)
 app.include_router(service_router)
+app.include_router(guest_router)
+install_guest_guard(app)
 from .observability import install as install_observability
 install_observability(app)
 
@@ -187,13 +192,14 @@ def health(db=Depends(db_session)):
 
 @app.post("/api/auth/login")
 def login(body:LoginBody,request:Request,response:Response,db=Depends(db_session)):
-    failures = db.scalar(select(func.count(Audit.id)).where(Audit.actor==body.username,Audit.action=="login.failed",Audit.created_at>now()-timedelta(minutes=15)))
-    if failures >= 10:
-        raise HTTPException(429,"登录失败过多，请 15 分钟后重试")
+    failures = login_failure_count(db, body.username)
     user = db.scalar(select(User).where(User.username==body.username))
     valid = verify_password(body.password, user.password_hash if user else hash_password("dummy-password"))
-    if not user or not user.enabled or not valid:
-        db.add(Audit(actor=body.username,action="login.failed",detail=request.client.host if request.client else ""))
+    if not user or not user.enabled or user.role == 'guest' or not valid:
+        failed_at = now()
+        db.add(Audit(actor=body.username,action="login.failed",detail=request.client.host if request.client else "", created_at=failed_at))
+        if failures + 1 >= 5:
+            db.add(Audit(actor=body.username, action="login.locked", detail="连续失败 5 次，锁定 30 分钟", created_at=failed_at))
         db.commit()
         raise HTTPException(401,"账号或密码错误")
     token, csrf = secrets.token_urlsafe(48),secrets.token_urlsafe(32)
@@ -206,6 +212,17 @@ def login(body:LoginBody,request:Request,response:Response,db=Depends(db_session
 
 @app.get("/api/auth/me")
 def me(request:Request,user=Depends(identity),db=Depends(db_session)):
+    if user.role == 'guest':
+        from .guest import ready_snapshot
+        snapshot = ready_snapshot(db)
+        if snapshot is None or snapshot.user_id != user.id:
+            raise HTTPException(403, '访客演示空间不可用')
+        workspace = db.get(Workspace, snapshot.workspace_id)
+        return {'user': row_dict(user), 'csrf': request.state.session.csrf,
+                'workspaces': [{**row_dict(workspace), 'active_assets': snapshot.content['summary']['tables']}],
+                'capabilities': {'read_only': False, 'create_workspace': False, 'model_inference': False,
+                                 'smart_query_input': False, 'workspace_edit': True,
+                                 'isolated_readonly_sql': True, 'isolated_copy_execution': True}}
     query = select(Workspace).order_by(Workspace.id)
     if user.role != "admin":
         query = query.join(Membership,Membership.workspace_id==Workspace.id).where(Membership.user_id==user.id)
@@ -310,7 +327,11 @@ def ddl(wid:int,rid:int,user=Depends(identity),db=Depends(db_session)):
 def materialize(wid:int,rid:int,body:dict,user=Depends(identity),db=Depends(db_session)):
     from .pipeline_publication import make_plan,publish
     workspace_access(db,user,wid,True)
-    if user.role!="admin":raise HTTPException(403,"物理发布需要管理员")
+    if user.role not in {"admin", "guest"}:raise HTTPException(403,"物理发布需要管理员或独立访客空间编辑权限")
+    if user.role == 'guest':
+        source = owned(db, Datasource, wid, body.get('datasource_id'))
+        if source.host != 'db' or not source.database.startswith('odw_guest_ecommerce_') or source.username != 'workbench':
+            raise HTTPException(403, '访客只能在独立电商副本中发布模型')
     plan=make_plan(db,wid,user,rid,body.get("datasource_id"));db.commit()
     result=publish(db,wid,plan)
     return {"ok":result.status=="SUCCEEDED","publication_id":result.id,"status":result.status,"sql":";\n".join(result.plan["commands"]),"next":"已回读物理结构并自动登记目录","evidence":result.evidence}
@@ -326,6 +347,12 @@ def sources(wid:int,user=Depends(identity),db=Depends(db_session)):
 @app.post("/api/workspaces/{wid}/datasources")
 def add_source(wid:int,body:SourceBody,user=Depends(identity),db=Depends(db_session)):
     workspace_access(db,user,wid,True)
+    if user.role == 'guest':
+        from .guest import ready_snapshot
+        snapshot = ready_snapshot(db)
+        safe_source = db.scalar(select(Datasource).where(Datasource.workspace_id == wid))
+        if not snapshot or not safe_source or (body.host, body.port, body.database, body.username) != (safe_source.host, safe_source.port, safe_source.database, safe_source.username):
+            raise HTTPException(403, '访客只能添加指向本空间电商副本的连接')
     if not body.password or any(not IDENTIFIER.fullmatch(s) or s in {"pg_catalog","information_schema"} for s in body.schemas):raise HTTPException(400,"请输入密码和有效业务 Schema")
     source=Datasource(workspace_id=wid,**body.model_dump(exclude={"password"}),secret=cipher.encrypt(body.password.encode()).decode())
     db.add(source);record_audit(db,user,wid,"datasource.create",source.name);db.commit()
@@ -335,6 +362,8 @@ def add_source(wid:int,body:SourceBody,user=Depends(identity),db=Depends(db_sess
 @app.put("/api/workspaces/{wid}/datasources/{sid}")
 def edit_source(wid:int,sid:int,body:SourceBody,user=Depends(identity),db=Depends(db_session)):
     workspace_access(db,user,wid,True);source=owned(db,Datasource,wid,sid)
+    if user.role == 'guest' and (body.host, body.port, body.database, body.username, body.password) != (source.host, source.port, source.database, source.username, ''):
+        raise HTTPException(403, '访客数据源固定连接至独立电商副本，不能更换连接凭据')
     if any(not IDENTIFIER.fullmatch(s) or s in {"pg_catalog","information_schema"} for s in body.schemas):raise HTTPException(400,"Schema 无效")
     if body.password or (source.host,source.port,source.database,source.username,source.schemas)!=(body.host,body.port,body.database,body.username,body.schemas):
         from .pipeline_models import SourceUse

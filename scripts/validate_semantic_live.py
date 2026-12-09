@@ -46,7 +46,7 @@ class Client:
 
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument("--base",default="http://127.0.0.1:19090");parser.add_argument("--output",default=str(ROOT/"evidence/v1.0/semantic-live-acceptance.json"));args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument("--base",default="https://localhost");parser.add_argument("--output",default=str(ROOT/"evidence/v1.0/semantic-live-acceptance.json"));args=parser.parse_args()
     report={"suite":"semantic-live-http/1.0.0","started_at":time.strftime("%Y-%m-%dT%H:%M:%S%z"),"base_url":args.base,"tests":[],"scope":"isolated synthetic business governance; workspace3 diagnostic retrieval only","model_calls":0,"warehouse_queries":0,"workspace3_approvals_created":0,"errors":[]}
     def check(name,detail):report["tests"].append({"name":name,"passed":True,"detail":detail})
     def call(client,path,method="GET",body=None,status=200,version=None,key=None,csrf=True):

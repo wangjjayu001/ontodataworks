@@ -1,6 +1,8 @@
 
 # Meridian 适配
 
+2026-12-04新增[automatic-evaluation任务扩展](automatic-evaluation/PlatformEvaluationService.java)，配合 `scripts/prepare_meridian_auto.py` 在独立构建目录安装。它复用下述外部case/attempt/annotation及原生judge，扩展任务修订、候选、批次、手动/定时/实时、停止/重评与统计。平台只通过BFF访问，专用空间与参考部署隔离。配置和维护见[自动评测运行说明](../../docs/deployment/automatic-evaluation.md)。以下为外部案例基础协议。
+
 适配基线为 CloudAI 上游快照 919d735f1c04dae970caacb2061f0378227b60e1。在独立开发副本应用 [ontodataworks-v13.patch](ontodataworks-v13.patch)。补丁扩展 Meridian 后端，新增独立的外部案例、评测批次和标注修订表，使用原有裁判模型解析、提示模板和执行器调用。
 
 在 Meridian 源码根目录检查并应用补丁，然后构建后端。

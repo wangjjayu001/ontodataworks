@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 from datetime import timedelta
 from app.agent_models import AgentJob
-from app.agent_worker import claim, metadata_model_context, normalize_intent
+from app.agent_worker import claim, metadata_model_context, normalize_intent, requires_business_filter
 from app.agent_metadata import metadata_job
 from app.agent_planner import (canonical_hash, normalize_metadata_candidate, compile_metadata_preview,
     observe_measure_rows, apply_result_policies, source_check, PlanningBlocked)
@@ -25,6 +25,37 @@ from app.agent_clarification import merge_clarified_intent
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_explicit_time_field_and_no_extra_filters_do_not_invent_business_filters(self):
+        self.assertFalse(requires_business_filter('按dwd.dwd_fct_orders表的purchased_at筛选日期，不增加其他筛选条件。'))
+        self.assertFalse(requires_business_filter('按 purchased_at 在源表中实际存储的日期筛选，不增加其他筛选条件。'))
+        self.assertFalse(requires_business_filter('按该字段在源表中的实际存储日期筛选，无其他条件。'))
+        self.assertTrue(requires_business_filter('按purchased_at筛选日期，仅统计鞋类'))
+        self.assertTrue(requires_business_filter('按purchased_at筛选日期，排除已取消订单'))
+        self.assertTrue(requires_business_filter('按order_status筛选已付款订单'))
+
+    def test_metadata_context_preserves_exact_physical_table_identity(self):
+        discovery,_,_,_=context()
+        discovery['tables'][0].update(namespace='dwd',physical_name='dwd_orders',logical_locator='dwd.orders')
+        table=metadata_model_context(discovery)['tables'][0]
+        self.assertEqual(table['physical_locator'],'dwd.dwd_orders')
+        self.assertEqual(table['logical_locator'],'dwd.orders')
+
+    def test_filter_guard_uses_user_constraints_and_keeps_business_exclusions(self):
+        from app.agent_clarification import user_constraint_text, business_negative_terms
+        original='2025-01-01至2025-01-31的平均评价分？按dwd.dwd_reviews表的reviewed_at筛选日期，不分组、不增加其他筛选条件。'
+        item={'question':'按 reviewed_at 的实际存储日期，筛选2025-01-01至2025-01-31',
+              'metric_terms':['平均评价分'],'start':'2025-01-01','end_exclusive':'2025-02-01',
+              'negative_terms':['不分组','不增加其他筛选条件']}
+        previous={'question':original,'intent_frame':{'original_question':original},'answers':[
+            {'slot':'semantic','question':'请补充排除条件和筛选规则','answer':'单位为分，无其他筛选，不分组'}]}
+        intent,_,error=normalize_intent(item,original,user_constraint_text(previous))
+        self.assertIsNone(error);self.assertEqual(intent['negative_terms'],[])
+        previous['answers'][0]['answer']='仅统计鞋类'
+        self.assertEqual(normalize_intent(item,original,user_constraint_text(previous))[2]['code'],'FILTER_EXTRACTION_INCOMPLETE')
+        terms=['不分组','不增加其他筛选条件','排除取消订单','不分组且排除取消订单']
+        self.assertEqual(business_negative_terms(terms),terms[2:])
+        self.assertFalse(requires_business_filter('仅统计指定单日快照，按snapshot_date筛选日期'))
+
     def test_roi_filter_is_not_an_implicit_group_and_formula_does_not_become_sales_metric(self):
         question='鞋类25年5月环比6月的roi如何'
         item={'question':question,'metric_terms':['ROI'],'dimension_terms':['商品类目'],

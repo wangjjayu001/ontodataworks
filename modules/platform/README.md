@@ -16,11 +16,28 @@ PR scope：`platform`；GitHub 标签：`module:platform`。
 - `frontend/src/navigation.js`
 - `frontend/src/styles.css`
 - `frontend/public/*`
+- `backend/app/guest.py`
+- `backend/app/guest_models.py`
+- `backend/app/prepare_guest.py`
+- `backend/app/migrate_guest.py`
+- `backend/app/provision_guest_workspace.py`
+- `frontend/src/guest.css`
+- `frontend/src/login.css`
 - `frontend/src/WorkspaceUi.jsx`
+- `frontend/src/UiControls.jsx`
+- `frontend/src/ui-theme.css`
+- `frontend/src/Login.jsx`
+- `frontend/src/Workbench.jsx`
+- `frontend/src/apiClient.js`
+- `frontend/src/uiTheme.js`
 
 ## 现有验证入口
 
 - `scripts/test_execution_policies.py`
+- `scripts/test_guest_access.py`
+- `frontend/tests/guest-access.test.mjs`
+- `frontend/tests/ui-controls.test.mjs`
+- `frontend/tests/login.test.mjs`
 
 ## 接口与评审边界
 

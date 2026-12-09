@@ -15,6 +15,8 @@ from .observability import trace_id
 def execute_read(db, wid, user, sid, query, parameters=None, limit=1000):
     require_actor(db, user, wid)
     source = source_for(db, wid, sid)
+    if user.role == 'guest' and (source.host != 'db' or not source.database.startswith('odw_guest_ecommerce_') or source.username != 'workbench'):
+        raise HTTPException(403, '访客只可对独立电商验证副本执行只读 SQL')
     tree = read_query(query)
     parameters = parameters or {}
     placeholders = list(tree.find_all(exp.Placeholder))

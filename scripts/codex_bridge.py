@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import datetime, timezone
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -105,6 +106,7 @@ class RpcSession:
         self.configuration = configuration
         self.progress_callback = None
         self.thread_id = None
+        self.thread_model = None
         self.turn_id = None
         self.cancel_event = threading.Event()
         self.messages = queue.Queue()
@@ -212,26 +214,36 @@ class RpcSession:
         self.deadline = min(self.deadline, time.monotonic() + 10)
 
     def close(self):
-        if self.process.poll() is None:
-            self.process.terminate()
-            try:
+        try:
+            if self.process.poll() is None:
+                self.process.terminate()
                 self.process.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait(timeout=3)
+        except ProcessLookupError:
+            pass
         for stream in (self.process.stdin, self.process.stdout, self.process.stderr):
             try:
                 stream.close()
             except Exception:
                 pass
 
-    def turn(self, stage, payload, selection, workdir):
-        thread = self.rpc("thread/start", {"model": selection["model"], "cwd": str(workdir), "ephemeral": True,
+    def prepare_thread(self, model, workdir):
+        thread = self.rpc("thread/start", {"model": model, "cwd": str(workdir), "ephemeral": True,
             "approvalPolicy": "never", "sandbox": "read-only", "environments": [], "runtimeWorkspaceRoots": [],
             "selectedCapabilityRoots": [], "dynamicTools": [], "baseInstructions": BASE_INSTRUCTIONS,
             "allowProviderModelFallback": False, "config": {"web_search": "disabled"}})
-        if thread.get("model") != selection["model"]:
+        if thread.get("model") != model:
             raise ModelRuntimeError("MODEL_SELECTION_MISMATCH", "模型运行配置与所选模型不一致")
         self.thread_id = thread["thread"]["id"]
+        self.thread_model = thread["model"]
+        # thread/started contains no user output and must not enter the next turn.
+        self.notifications.clear()
+
+    def turn(self, stage, payload, selection, workdir):
+        if not self.thread_id or self.thread_model != selection["model"]:
+            self.prepare_thread(selection["model"], workdir)
         schema = STAGE_SCHEMAS[stage]
         turn_params = {"threadId": self.thread_id, "input": [{"type": "text", "text": json.dumps({"stage": stage, "data": payload}, ensure_ascii=False)}],
             "model": selection["model"], "effort": selection["reasoningEffort"], "outputSchema": schema,
@@ -240,6 +252,7 @@ class RpcSession:
             turn_params["serviceTierForTurn"] = selection["serviceTier"]
         started = self.rpc("turn/start", turn_params)
         self.turn_id = started["turn"]["id"]
+        connected_at = time.monotonic()
         if self.progress_callback:
             self.progress_callback('MODEL_RUNNING')
         final_messages, deltas, usage = {}, {}, None
@@ -277,11 +290,95 @@ class RpcSession:
                 if self.progress_callback:
                     self.progress_callback('VALIDATING')
                 validate_output(output, schema)
-                return {"output": output, "model": thread["model"], "reasoning_effort": selection["reasoningEffort"],
+                return {"output": output, "model": self.thread_model, "reasoning_effort": selection["reasoningEffort"],
                     "service_tier": selection.get("serviceTier"), "thread_id": self.thread_id, "turn_id": self.turn_id,
                     "usage": usage, "transport": "codex-app-server-stdio", "tool_events": self.tool_events,
                     "runtime_scope": "local_public_synthetic_only", "isolation_accepted_for_production": False,
-                    "output_schema_hash": canonical_hash(schema)}
+                    "output_schema_hash": canonical_hash(schema),
+                    "timings": {"connected_at_monotonic": connected_at,
+                                "generation_ms": round((time.monotonic() - connected_at) * 1000, 2)}}
+
+
+class PendingConnection:
+    turn_id = None
+
+    def __init__(self):
+        self.cancel_event = threading.Event()
+
+    def interrupt(self):
+        self.cancel_event.set()
+
+
+class ReadySessions:
+    """Two single-use, empty model threads. A used process is never returned."""
+
+    def __init__(self, factory, model):
+        self.model = model
+        self.factory = factory
+        self.lock = threading.Lock()
+        self.closed = False
+        self.executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="model-prewarm")
+        self.pending = deque(self.executor.submit(self._prepare) for _ in range(2))
+
+    @staticmethod
+    def dispose(item):
+        session, workdir = item
+        try:
+            session.close()
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    def _prepare(self):
+        item = self.factory(timeout=20)
+        session, workdir = item
+        try:
+            session.initialize()
+            session.prepare_thread(self.model, workdir)
+            return item
+        except BaseException:
+            self.dispose(item)
+            raise
+
+    def reserve(self):
+        with self.lock:
+            if self.closed:
+                raise ModelRuntimeError("MODEL_RUNTIME_UNAVAILABLE", "模型连接池已关闭", True)
+            pending = self.pending.popleft()
+            self.pending.append(self.executor.submit(self._prepare))
+            return pending
+
+    def acquire(self):
+        return self.resolve(self.reserve())
+
+    def resolve(self, pending):
+        try:
+            item = pending.result(timeout=22)
+        except FutureTimeout:
+            pending.add_done_callback(self._dispose_future)
+            raise ModelRuntimeError("MODEL_TIMEOUT", "模型连接初始化超时", True) from None
+        session, _ = item
+        if session.process.poll() is not None:
+            self.dispose(item)
+            raise ModelRuntimeError("MODEL_PROCESS_FAILED", "预热模型进程已退出，请重试", True)
+        # Idle time never consumes the request's bounded execution budget.
+        session.deadline = time.monotonic() + 135
+        return item
+
+    @classmethod
+    def _dispose_future(cls, future):
+        if not future.cancelled() and future.exception() is None:
+            cls.dispose(future.result())
+
+    def close(self):
+        with self.lock:
+            if self.closed:
+                return
+            self.closed = True
+            pending, self.pending = self.pending, deque()
+        for future in pending:
+            future.add_done_callback(self._dispose_future)
+            future.cancel()
+        self.executor.shutdown(wait=False, cancel_futures=True)
 
 
 class Bridge:
@@ -305,6 +402,35 @@ class Bridge:
         self.progress_lock = threading.Lock()
         self.progress = {}
         self.slots = threading.BoundedSemaphore(2)
+        self.pool_lock = threading.RLock()
+        self.ready_sessions = None
+        self.closed = False
+
+    def prepare_sessions(self, model):
+        with self.pool_lock:
+            if self.closed:
+                raise ModelRuntimeError("MODEL_RUNTIME_UNAVAILABLE", "模型桥接正在关闭", True)
+            if self.ready_sessions is None or self.ready_sessions.model != model:
+                if self.ready_sessions:
+                    self.ready_sessions.close()
+                self.ready_sessions = ReadySessions(self.session, model)
+            return self.ready_sessions
+
+    def close(self):
+        with self.pool_lock:
+            self.closed = True
+            if self.ready_sessions:
+                self.ready_sessions.close()
+        with self.active_lock:
+            for session in self.active.values():
+                session.interrupt()
+
+    def acquire_session(self, model):
+        # Reserve under the same lock as a model switch; wait outside that lock.
+        with self.pool_lock:
+            pool = self.prepare_sessions(model)
+            pending = pool.reserve()
+        return pool.resolve(pending)
 
     def report_progress(self, ident, phase):
         with self.progress_lock:
@@ -320,15 +446,24 @@ class Bridge:
     def session(self, timeout=135):
         workdir = LOCAL / "codex-runtime" / ("step-" + uuid.uuid4().hex)
         workdir.mkdir(parents=True)
-        return RpcSession(self.executable, workdir, timeout, self.configuration), workdir
+        try:
+            return RpcSession(self.executable, workdir, timeout, self.configuration), workdir
+        except BaseException:
+            shutil.rmtree(workdir, ignore_errors=True)
+            raise
 
     def models(self):
         with self.catalog_lock:
             if self.catalog and time.monotonic() - self.catalog_at < 60:
                 return self.catalog
-            session, workdir = self.session(timeout=20)
+            with self.pool_lock:
+                pool = self.ready_sessions
+                pending = pool.reserve() if pool else None
+            session, workdir = pool.resolve(pending) if pool else self.session(timeout=20)
+            session.deadline = time.monotonic() + 20
             try:
-                session.initialize()
+                if pool is None:
+                    session.initialize()
                 models, cursor = [], None
                 for _ in range(20):
                     page = session.rpc("model/list", {"cursor": cursor, "limit": 100, "includeHidden": False})
@@ -360,6 +495,9 @@ class Bridge:
                     "source": "codex-app-server-model/list", "status": "available", "cli_version": self.cli_version,
                     "runtime_scope": "local_public_synthetic_only", "production_enabled": False}
                 self.catalog_at = time.monotonic()
+                default = next((m for m in public if m.get("isDefault")), None)
+                if default and self.ready_sessions is None:
+                    self.prepare_sessions(default.get("model") or default["id"])
                 return self.catalog
             finally:
                 session.close()
@@ -387,6 +525,7 @@ class Bridge:
         return {"model": selected.get("model") or selected["id"], "reasoningEffort": effort, "serviceTier": tier, "catalog_version": catalog["catalog_version"]}
 
     def invoke(self, body):
+        requested_at = time.monotonic()
         if set(body) - {"request_id", "stage", "input", "model_selection", "data_classification", "model_contract_version", "output_schema_hash"}:
             raise ModelRuntimeError("MODEL_REQUEST_INVALID", "请求包含未开放参数")
         if body.get("data_classification") not in {"synthetic", "public"}:
@@ -402,32 +541,47 @@ class Bridge:
         payload = body.get("input")
         if not isinstance(payload, dict):
             raise ModelRuntimeError("MODEL_REQUEST_INVALID", "模型输入应为结构化对象")
-        self.report_progress(ident, 'CONNECTING')
         selection = self.selection(body.get("model_selection") or {})
         if not self.slots.acquire(blocking=False):
             raise ModelRuntimeError("MODEL_BUSY", "模型并发已满，请稍后重试", True)
-        session, workdir = self.session()
-        session.progress_callback = lambda phase: self.report_progress(ident, phase)
+        session = workdir = None
+        reservation = PendingConnection()
         completed = False
+        registered = False
         try:
             with self.active_lock:
                 if ident in self.active:
                     raise ModelRuntimeError("MODEL_REQUEST_IN_PROGRESS", "该模型请求正在处理")
+                # Reserve the ID before waiting for a ready session.
+                self.active[ident] = reservation
+                registered = True
+            self.report_progress(ident, 'CONNECTING')
+            session, workdir = self.acquire_session(selection["model"])
+            session.deadline = requested_at + 135
+            session.progress_callback = lambda phase: self.report_progress(ident, phase)
+            with self.active_lock:
                 self.active[ident] = session
-            session.initialize()
+                if reservation.cancel_event.is_set():
+                    session.interrupt()
+            if session.cancel_event.is_set():
+                raise ModelRuntimeError("MODEL_CANCELLED", "模型处理已取消")
             result = session.turn(stage, payload, selection, workdir)
+            connected_at = result["timings"].pop("connected_at_monotonic")
+            result["timings"]["connect_ms"] = round((connected_at - requested_at) * 1000, 2)
             completed = True
             self.report_progress(ident, 'COMPLETE')
             return {**result, "model_contract_version": MODEL_CONTRACT_VERSION, "request_id": ident, "cli_version": self.cli_version, "completed_at": stamp(), "catalog_version": selection["catalog_version"], "runtime_configuration": self.configuration.public}
         finally:
-            if not completed:
-                self.report_progress(ident, 'CANCELLED' if session.cancel_event.is_set() else 'FAILED')
+            if registered and not completed:
+                self.report_progress(ident, 'CANCELLED' if reservation.cancel_event.is_set() or (session and session.cancel_event.is_set()) else 'FAILED')
             with self.active_lock:
-                if self.active.get(ident) is session:
+                if self.active.get(ident) is session or self.active.get(ident) is reservation:
                     self.active.pop(ident, None)
-            session.close()
-            shutil.rmtree(workdir, ignore_errors=True)
-            self.slots.release()
+            try:
+                if session:
+                    ReadySessions.dispose((session, workdir))
+            finally:
+                self.slots.release()
 
     def cancel(self, ident):
         with self.active_lock:
@@ -531,6 +685,7 @@ def main():
     try:
         server.serve_forever(poll_interval=0.25)
     finally:
+        server.bridge.close()
         server.server_close()
 
 
