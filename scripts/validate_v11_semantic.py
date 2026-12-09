@@ -9,7 +9,7 @@ import copy, hashlib, json, time
 
 state=json.loads((ROOT/'local/v11-validation-state.json').read_text(encoding='utf-8'))
 credentials=json.loads((ROOT/'local/credentials.json').read_text(encoding='utf-8'))
-c=Client('http://127.0.0.1:19090');c.login(credentials['admin_username'],credentials['admin_password'])
+c=Client('https://localhost');c.login(credentials['admin_username'],credentials['admin_password'])
 plain=PlainClient();plain.login(credentials['admin_username'],credentials['admin_password'])
 wid=state['workspace_id'];base=f'/workspaces/{wid}/semantic';prefix=f'/workspaces/{wid}/agent';suffix=time.strftime('%H%M%S')
 report={'suite':'pipeline-to-typed-agent/1.1','workspace_id':wid,'scope':'local_validation','production_approved':False,'checks':[],'receipts':[]}

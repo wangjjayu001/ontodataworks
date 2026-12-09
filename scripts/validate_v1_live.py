@@ -23,13 +23,13 @@ class Api:
         self.csrf = None
 
     def call(self, path, method="GET", body=None, expected=200, key=None, headers=None):
-        h = {"Content-Type": "application/json", "Origin": "http://127.0.0.1:19090"}
+        h = {"Content-Type": "application/json", "Origin": "https://localhost"}
         if self.csrf: h["X-CSRF-Token"] = self.csrf
         if method != "GET": h["Idempotency-Key"] = key or uuid.uuid4().hex
         h.update(headers or {})
         raw = json.dumps(body, ensure_ascii=False).encode() if body is not None else None
         try:
-            response = self.opener.open(urllib.request.Request("http://127.0.0.1:19090/api"+path, data=raw, headers=h, method=method), timeout=45)
+            response = self.opener.open(urllib.request.Request("https://localhost/api"+path, data=raw, headers=h, method=method), timeout=45)
         except urllib.error.HTTPError as exc: response = exc
         data = json.load(response)
         if response.code != expected:

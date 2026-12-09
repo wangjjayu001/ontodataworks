@@ -1,0 +1,863 @@
+{
+  "date": "2026-12-07",
+  "model": {
+    "samples": [
+      {
+        "variant": "before",
+        "index": 1,
+        "connect_ms": 1078.0,
+        "total_ms": 5828.0,
+        "model": "gpt-6.1-sol",
+        "thread_id": "01a25042-fead-7380-a3ac-c659480dd4bf",
+        "output_valid": true
+      },
+      {
+        "variant": "after",
+        "index": 1,
+        "connect_ms": 15.0,
+        "total_ms": 4781.0,
+        "model": "gpt-6.1-sol",
+        "thread_id": "01a25042-fa10-7af1-b4fd-405c0dca8312",
+        "output_valid": true
+      },
+      {
+        "variant": "before",
+        "index": 2,
+        "connect_ms": 766.0,
+        "total_ms": 5297.0,
+        "model": "gpt-6.1-sol",
+        "thread_id": "01a25043-2830-7720-a803-555407cbde2f",
+        "output_valid": true
+      },
+      {
+        "variant": "after",
+        "index": 2,
+        "connect_ms": 15.0,
+        "total_ms": 4484.0,
+        "model": "gpt-6.1-sol",
+        "thread_id": "01a25042-fa10-76d2-a49a-e6fec67717ae",
+        "output_valid": true
+      },
+      {
+        "variant": "before",
+        "index": 3,
+        "connect_ms": 860.0,
+        "total_ms": 5406.0,
+        "model": "gpt-6.1-sol",
+        "thread_id": "01a25043-4e54-7e21-a1f1-3bbb7e889ed6",
+        "output_valid": true
+      },
+      {
+        "variant": "after",
+        "index": 3,
+        "connect_ms": 32.0,
+        "total_ms": 4688.0,
+        "model": "gpt-6.1-sol",
+        "thread_id": "01a25043-1571-7003-ac98-9aa3c2a19068",
+        "output_valid": true
+      },
+      {
+        "variant": "before",
+        "index": 4,
+        "connect_ms": 719.0,
+        "total_ms": 5469.0,
+        "model": "gpt-6.1-sol",
+        "thread_id": "01a25043-75c7-7f00-8a67-1b4db1b992d1",
+        "output_valid": true
+      },
+      {
+        "variant": "after",
+        "index": 4,
+        "connect_ms": 31.0,
+        "total_ms": 4859.0,
+        "model": "gpt-6.1-sol",
+        "thread_id": "01a25043-3cd4-7742-8e14-8defc8f281a4",
+        "output_valid": true
+      },
+      {
+        "variant": "before",
+        "index": 5,
+        "connect_ms": 797.0,
+        "total_ms": 5938.0,
+        "model": "gpt-6.1-sol",
+        "thread_id": "01a25043-9e5b-7fc1-89a0-db1ed9708791",
+        "output_valid": true
+      },
+      {
+        "variant": "after",
+        "index": 5,
+        "connect_ms": 31.0,
+        "total_ms": 4796.0,
+        "model": "gpt-6.1-sol",
+        "thread_id": "01a25043-6387-7b80-a3a8-5efdeab1ba39",
+        "output_valid": true
+      }
+    ],
+    "metric": "bridge invoke accepted to turn/start acknowledged; same model/effort/tier; model generation excluded",
+    "selection": {
+      "model": "gpt-6.1-sol",
+      "reasoningEffort": "high",
+      "serviceTier": null
+    },
+    "summary": {
+      "before": {
+        "median_ms": 797.0,
+        "p95_ms": 1078.0
+      },
+      "after": {
+        "median_ms": 31.0,
+        "p95_ms": 32.0
+      }
+    },
+    "reduction_percent": 96.11
+  },
+  "pages": {
+    "browser": "159.0.8154.58",
+    "network": {
+      "latency_ms": 40,
+      "download_bytes_per_second": 500000,
+      "upload_bytes_per_second": 250000,
+      "cpu_slowdown": 4
+    },
+    "metric": "navigation start until login usable, or authenticated overview counts and five layer rows rendered; two animation frames before timestamp",
+    "samples": [
+      {
+        "index": 1,
+        "scenario": "anonymous",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 4176,
+        "transferred_bytes": 1629399,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 1,
+        "scenario": "anonymous",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 501,
+        "transferred_bytes": 2455,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 1,
+        "scenario": "anonymous",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 983,
+        "transferred_bytes": 151503,
+        "js_encoded_bytes": 135985,
+        "script_count": 1
+      },
+      {
+        "index": 1,
+        "scenario": "anonymous",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 442,
+        "transferred_bytes": 1555,
+        "js_encoded_bytes": 135985,
+        "script_count": 1
+      },
+      {
+        "index": 1,
+        "scenario": "guest",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 4389,
+        "transferred_bytes": 1631805,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 1,
+        "scenario": "guest",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 652,
+        "transferred_bytes": 4861,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 1,
+        "scenario": "guest",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 1944,
+        "transferred_bytes": 378593,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 1,
+        "scenario": "guest",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 613,
+        "transferred_bytes": 2776,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 1,
+        "scenario": "authenticated",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 4279,
+        "transferred_bytes": 1635478,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 1,
+        "scenario": "authenticated",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 642,
+        "transferred_bytes": 8534,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 1,
+        "scenario": "authenticated",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 1850,
+        "transferred_bytes": 379407,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 1,
+        "scenario": "authenticated",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 591,
+        "transferred_bytes": 3590,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 2,
+        "scenario": "anonymous",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 3973,
+        "transferred_bytes": 1629399,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 2,
+        "scenario": "anonymous",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 504,
+        "transferred_bytes": 2455,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 2,
+        "scenario": "anonymous",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 1032,
+        "transferred_bytes": 151503,
+        "js_encoded_bytes": 135985,
+        "script_count": 1
+      },
+      {
+        "index": 2,
+        "scenario": "anonymous",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 463,
+        "transferred_bytes": 1555,
+        "js_encoded_bytes": 135985,
+        "script_count": 1
+      },
+      {
+        "index": 2,
+        "scenario": "guest",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 4303,
+        "transferred_bytes": 1631805,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 2,
+        "scenario": "guest",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 641,
+        "transferred_bytes": 4861,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 2,
+        "scenario": "guest",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 1878,
+        "transferred_bytes": 378593,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 2,
+        "scenario": "guest",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 632,
+        "transferred_bytes": 2776,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 2,
+        "scenario": "authenticated",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 4285,
+        "transferred_bytes": 1635478,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 2,
+        "scenario": "authenticated",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 632,
+        "transferred_bytes": 8534,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 2,
+        "scenario": "authenticated",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 1914,
+        "transferred_bytes": 379413,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 2,
+        "scenario": "authenticated",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 613,
+        "transferred_bytes": 3589,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 3,
+        "scenario": "anonymous",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 3999,
+        "transferred_bytes": 1629399,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 3,
+        "scenario": "anonymous",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 492,
+        "transferred_bytes": 2455,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 3,
+        "scenario": "anonymous",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 1026,
+        "transferred_bytes": 151503,
+        "js_encoded_bytes": 135985,
+        "script_count": 1
+      },
+      {
+        "index": 3,
+        "scenario": "anonymous",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 444,
+        "transferred_bytes": 1555,
+        "js_encoded_bytes": 135985,
+        "script_count": 1
+      },
+      {
+        "index": 3,
+        "scenario": "guest",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 4350,
+        "transferred_bytes": 1631805,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 3,
+        "scenario": "guest",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 662,
+        "transferred_bytes": 4861,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 3,
+        "scenario": "guest",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 2139,
+        "transferred_bytes": 378593,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 3,
+        "scenario": "guest",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 703,
+        "transferred_bytes": 2776,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 3,
+        "scenario": "authenticated",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 4387,
+        "transferred_bytes": 1635478,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 3,
+        "scenario": "authenticated",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 683,
+        "transferred_bytes": 8534,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 3,
+        "scenario": "authenticated",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 2002,
+        "transferred_bytes": 379405,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 3,
+        "scenario": "authenticated",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 673,
+        "transferred_bytes": 3588,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 4,
+        "scenario": "anonymous",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 4073,
+        "transferred_bytes": 1629399,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 4,
+        "scenario": "anonymous",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 493,
+        "transferred_bytes": 2455,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 4,
+        "scenario": "anonymous",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 1049,
+        "transferred_bytes": 151503,
+        "js_encoded_bytes": 135985,
+        "script_count": 1
+      },
+      {
+        "index": 4,
+        "scenario": "anonymous",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 483,
+        "transferred_bytes": 1555,
+        "js_encoded_bytes": 135985,
+        "script_count": 1
+      },
+      {
+        "index": 4,
+        "scenario": "guest",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 4458,
+        "transferred_bytes": 1631805,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 4,
+        "scenario": "guest",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 723,
+        "transferred_bytes": 4861,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 4,
+        "scenario": "guest",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 1961,
+        "transferred_bytes": 378593,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 4,
+        "scenario": "guest",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 682,
+        "transferred_bytes": 2776,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 4,
+        "scenario": "authenticated",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 4326,
+        "transferred_bytes": 1635478,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 4,
+        "scenario": "authenticated",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 632,
+        "transferred_bytes": 8534,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 4,
+        "scenario": "authenticated",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 1962,
+        "transferred_bytes": 379401,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 4,
+        "scenario": "authenticated",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 703,
+        "transferred_bytes": 3589,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 5,
+        "scenario": "anonymous",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 4023,
+        "transferred_bytes": 1629399,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 5,
+        "scenario": "anonymous",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 533,
+        "transferred_bytes": 2455,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 5,
+        "scenario": "anonymous",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 968,
+        "transferred_bytes": 151503,
+        "js_encoded_bytes": 135985,
+        "script_count": 1
+      },
+      {
+        "index": 5,
+        "scenario": "anonymous",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 464,
+        "transferred_bytes": 1555,
+        "js_encoded_bytes": 135985,
+        "script_count": 1
+      },
+      {
+        "index": 5,
+        "scenario": "guest",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 4302,
+        "transferred_bytes": 1631805,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 5,
+        "scenario": "guest",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 662,
+        "transferred_bytes": 4861,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 5,
+        "scenario": "guest",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 1891,
+        "transferred_bytes": 378593,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 5,
+        "scenario": "guest",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 663,
+        "transferred_bytes": 2776,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 5,
+        "scenario": "authenticated",
+        "variant": "before",
+        "cache": "cold",
+        "ready_ms": 4303,
+        "transferred_bytes": 1635478,
+        "js_encoded_bytes": 1480627,
+        "script_count": 2
+      },
+      {
+        "index": 5,
+        "scenario": "authenticated",
+        "variant": "before",
+        "cache": "repeat",
+        "ready_ms": 622,
+        "transferred_bytes": 8534,
+        "js_encoded_bytes": 0,
+        "script_count": 2
+      },
+      {
+        "index": 5,
+        "scenario": "authenticated",
+        "variant": "after",
+        "cache": "cold",
+        "ready_ms": 1869,
+        "transferred_bytes": 379404,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      },
+      {
+        "index": 5,
+        "scenario": "authenticated",
+        "variant": "after",
+        "cache": "repeat",
+        "ready_ms": 603,
+        "transferred_bytes": 3587,
+        "js_encoded_bytes": 358731,
+        "script_count": 2
+      }
+    ],
+    "summary": [
+      {
+        "scenario": "anonymous",
+        "cache": "cold",
+        "before": {
+          "median_ms": 4023,
+          "p95_ms": 4176
+        },
+        "after": {
+          "median_ms": 1026,
+          "p95_ms": 1049
+        },
+        "reduction_percent": 74.5
+      },
+      {
+        "scenario": "anonymous",
+        "cache": "repeat",
+        "before": {
+          "median_ms": 501,
+          "p95_ms": 533
+        },
+        "after": {
+          "median_ms": 463,
+          "p95_ms": 483
+        },
+        "reduction_percent": 7.58
+      },
+      {
+        "scenario": "guest",
+        "cache": "cold",
+        "before": {
+          "median_ms": 4350,
+          "p95_ms": 4458
+        },
+        "after": {
+          "median_ms": 1944,
+          "p95_ms": 2139
+        },
+        "reduction_percent": 55.31
+      },
+      {
+        "scenario": "guest",
+        "cache": "repeat",
+        "before": {
+          "median_ms": 662,
+          "p95_ms": 723
+        },
+        "after": {
+          "median_ms": 663,
+          "p95_ms": 703
+        },
+        "reduction_percent": -0.15
+      },
+      {
+        "scenario": "authenticated",
+        "cache": "cold",
+        "before": {
+          "median_ms": 4303,
+          "p95_ms": 4387
+        },
+        "after": {
+          "median_ms": 1914,
+          "p95_ms": 2002
+        },
+        "reduction_percent": 55.52
+      },
+      {
+        "scenario": "authenticated",
+        "cache": "repeat",
+        "before": {
+          "median_ms": 632,
+          "p95_ms": 683
+        },
+        "after": {
+          "median_ms": 613,
+          "p95_ms": 703
+        },
+        "reduction_percent": 3.01
+      }
+    ]
+  },
+  "routes": {
+    "routes": [
+      {
+        "route": "assets",
+        "rendered": true,
+        "loadError": false
+      },
+      {
+        "route": "semantic",
+        "rendered": true,
+        "loadError": false
+      },
+      {
+        "route": "knowledge",
+        "rendered": true,
+        "loadError": false
+      },
+      {
+        "route": "autoeval",
+        "rendered": true,
+        "loadError": false
+      },
+      {
+        "route": "evaluation",
+        "rendered": true,
+        "loadError": false
+      },
+      {
+        "route": "pipelines",
+        "rendered": true,
+        "loadError": false
+      },
+      {
+        "route": "model/publish",
+        "rendered": true,
+        "loadError": false
+      }
+    ],
+    "errors": []
+  },
+  "query_smoke": {
+    "workspace_id": 3,
+    "run_id": "run_6bd9476a7fff46169d8c091d17bc2aaf",
+    "state": "TARGET_CONFIRMATION",
+    "requirements": 1,
+    "real_model": true,
+    "ui_rendered": true,
+    "refresh_recovered": true,
+    "sse_run_accepted": true,
+    "warehouse_sql_executed": false
+  },
+  "cleanup": {
+    "temporary_identity_deleted": true,
+    "temporary_credentials_deleted": true,
+    "smoke_run_deleted": true,
+    "audit_retained": true
+  }
+}

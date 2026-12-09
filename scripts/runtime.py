@@ -25,11 +25,11 @@ class Client:
         self.csrf=""
 
     def call(self,path,method="GET",body=None,expected=200):
-        headers={"Content-Type":"application/json","Origin":"http://127.0.0.1:19090"}
+        headers={"Content-Type":"application/json","Origin":"https://localhost"}
         if self.csrf:headers["X-CSRF-Token"]=self.csrf
         data=json.dumps(body).encode() if body is not None else None
         try:
-            response=self.opener.open(urllib.request.Request("http://127.0.0.1:19090/api"+path,data=data,headers=headers,method=method),timeout=35)
+            response=self.opener.open(urllib.request.Request("https://localhost/api"+path,data=data,headers=headers,method=method),timeout=35)
         except urllib.error.HTTPError as exc:
             response=exc
         status=response.code

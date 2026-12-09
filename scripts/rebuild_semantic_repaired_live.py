@@ -11,7 +11,7 @@ ROOT=Path(__file__).resolve().parent.parent
 
 
 def main():
-    client=Client("http://127.0.0.1:19090");credentials=json.loads((ROOT/"local/credentials.json").read_text("utf-8"));client.login(credentials["admin_username"],credentials["admin_password"]);del credentials
+    client=Client("https://localhost");credentials=json.loads((ROOT/"local/credentials.json").read_text("utf-8"));client.login(credentials["admin_username"],credentials["admin_password"]);del credentials
     base="/workspaces/3/semantic";receipts=[]
     def call(path,method="GET",body=None,version=None):
         value,receipt=client.request(base+path,method,body,version=version);receipts.append(receipt);return value

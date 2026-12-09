@@ -13,6 +13,7 @@ PR scope：`modeling`；GitHub 标签：`module:modeling`。
 - `backend/app/pipeline_publication.py`
 - `frontend/src/ModelPublishing.jsx`
 - `frontend/src/main.jsx`
+- `frontend/src/Workbench.jsx`
 
 ## 现有验证入口
 

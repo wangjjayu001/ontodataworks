@@ -1,0 +1,244 @@
+{
+  "schema_version": "v13-source-audit/1.0",
+  "reviewed_at": "2026-12-01",
+  "timezone": "Asia/Shanghai",
+  "scope": "只读源码与方案示例核查，不是新增服务的功能验收",
+  "source_roots": {
+    "meridian": "D:\\meridian-cloudai",
+    "platform": "D:\\agent语义取数文件夹\\ontodataworks"
+  },
+  "checks": [
+    {
+      "id": "S01",
+      "source_root": "meridian",
+      "path": "backend/src/main/java/com/cloudai/service/EvalService.java",
+      "sha256": "e87db1ef1408d618aa6c069b9944b0f895fbfba63759b7edd5f2d79de2fea196",
+      "claim": "原生重放使用Meridian自身运行链，外部目标需要独立RunnerAdapter",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 404,
+          "excerpt": "private ChatSession replay(EvalTask t, ChatSession orig, Agent agent) {"
+        }
+      ]
+    },
+    {
+      "id": "S02",
+      "source_root": "meridian",
+      "path": "backend/src/main/resources/db/schema.sql",
+      "sha256": "97908c3e305541aac607c90ef8671bfe836592ed541e6a69ecdb865e475aad01",
+      "claim": "原生结果要求session_id非空，需要显式迁移而非只增加HTTP入口",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 558,
+          "excerpt": "session_id        VARCHAR(36)  NOT NULL COMMENT '被评测的原会话 id',"
+        }
+      ]
+    },
+    {
+      "id": "S03",
+      "source_root": "meridian",
+      "path": "backend/src/main/java/com/cloudai/web/EvalController.java",
+      "sha256": "435272f12cef6d6ba8b92c1a788203f70fafc3574e251a68dd066533d7511576",
+      "claim": "原生统计按session_id去重，外部目标必须改用item身份",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 133,
+          "excerpt": "for (EvalResult r : rs) latest.putIfAbsent(r.getSessionId(), r);"
+        }
+      ]
+    },
+    {
+      "id": "S04",
+      "source_root": "meridian",
+      "path": "backend/src/main/java/com/cloudai/service/EvalService.java",
+      "sha256": "e87db1ef1408d618aa6c069b9944b0f895fbfba63759b7edd5f2d79de2fea196",
+      "claim": "原生重评覆盖旧结果，外部目标须追加attempt",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 303,
+          "excerpt": "/** 重新评测单条结果（原地覆盖） */"
+        }
+      ]
+    },
+    {
+      "id": "S05",
+      "source_root": "meridian",
+      "path": "backend/src/main/java/com/cloudai/service/EvalService.java",
+      "sha256": "e87db1ef1408d618aa6c069b9944b0f895fbfba63759b7edd5f2d79de2fea196",
+      "claim": "原生恢复将未完成项置失败，外部路径需先查询真实job状态",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 107,
+          "excerpt": ".set(EvalResult::getStatus, \"failed\").set(EvalResult::getError, \"服务重启，评测中断\")"
+        },
+        {
+          "line": 110,
+          "excerpt": ".set(EvalRun::getStatus, \"failed\").set(EvalRun::getError, \"服务重启，评测中断\")"
+        }
+      ]
+    },
+    {
+      "id": "S06",
+      "source_root": "meridian",
+      "path": "backend/src/main/java/com/cloudai/web/AnnotationController.java",
+      "sha256": "9e199c516c2db0baf552c29eb4a7b801265400417d8fcb89ebdf475698b05d98",
+      "claim": "失败/取消外部目标需要显式扩展标注资格",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 243,
+          "excerpt": "BizException.check(\"success\".equals(r.getStatus()), \"只能对评测成功的结果打标\");"
+        }
+      ]
+    },
+    {
+      "id": "S07",
+      "source_root": "meridian",
+      "path": "backend/src/main/java/com/cloudai/web/AnnotationController.java",
+      "sha256": "9e199c516c2db0baf552c29eb4a7b801265400417d8fcb89ebdf475698b05d98",
+      "claim": "原生标注当前头更新，需要额外修订历史",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 232,
+          "excerpt": "/** 保存我的标注（同一目标每人一条，重复提交即更新） */"
+        }
+      ]
+    },
+    {
+      "id": "S08",
+      "source_root": "meridian",
+      "path": "executor/app/convert.py",
+      "sha256": "077e17ede05b625fa4ede9850aeb1167ec5fceec496bf6332ee66787d7ff7679",
+      "claim": "Markdown转换预览行数有限，不能代替全量清洗",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 7,
+          "excerpt": "MAX_ROWS = 2000"
+        }
+      ]
+    },
+    {
+      "id": "S09",
+      "source_root": "meridian",
+      "path": "executor/app/convert.py",
+      "sha256": "077e17ede05b625fa4ede9850aeb1167ec5fceec496bf6332ee66787d7ff7679",
+      "claim": "Excel读取缓存值，公式/缓存状态需要保真解析",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 41,
+          "excerpt": "wb = openpyxl.load_workbook(p, read_only=True, data_only=True)"
+        }
+      ]
+    },
+    {
+      "id": "S10",
+      "source_root": "meridian",
+      "path": "backend/src/main/java/com/cloudai/service/MemoryService.java",
+      "sha256": "376b41d15ddf4828b7d6bd2c3898a19220d255a1fbe60c813dff9c2ad2d68577",
+      "claim": "索引异步，需要逐文档indexed/hash/探针就绪回执",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 145,
+          "excerpt": "pool.submit(() -> index(s, id));"
+        }
+      ]
+    },
+    {
+      "id": "S11",
+      "source_root": "meridian",
+      "path": "executor/app/knowledge.py",
+      "sha256": "db82fcc58ce8e102818e7c10dca1d2b114d922643bb10919c801dc7c49c99529",
+      "claim": "重建先删旧向量，候选发布采用独立版本store",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 190,
+          "excerpt": "client.delete(config.MILVUS_COLLECTION, filter=f'store_id == \"{_esc(store_id)}\" and doc_id == {int(doc_id)}')"
+        },
+        {
+          "line": 211,
+          "excerpt": "res = client.delete(config.MILVUS_COLLECTION, filter=flt)"
+        }
+      ]
+    },
+    {
+      "id": "S12",
+      "source_root": "meridian",
+      "path": "backend/src/main/java/com/cloudai/web/MemoryController.java",
+      "sha256": "dffbb822505735ad1bf0d5d8aa2338cce06befa05748c4c206c0ab1f19da1185",
+      "claim": "现有搜索提供库范围，首版用ACL/版本分库并在检索前限制",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 274,
+          "excerpt": "private List<String> storeIds;"
+        }
+      ]
+    },
+    {
+      "id": "S13",
+      "source_root": "platform",
+      "path": "backend/app/agent.py",
+      "sha256": "ab16316ffcf6ffeb77c8b810614bd4996fae89cf6e0d82f1d22b629d155fb057",
+      "claim": "现有production受限，真实评测要显式新增受控eval上下文",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 279,
+          "excerpt": "fail(\"MODEL_PRODUCTION_DISABLED\", \"当前模型运行环境仅验收本地合成材料，生产问数尚未开放\")"
+        }
+      ]
+    },
+    {
+      "id": "S14",
+      "source_root": "platform",
+      "path": "backend/app/agent.py",
+      "sha256": "ab16316ffcf6ffeb77c8b810614bd4996fae89cf6e0d82f1d22b629d155fb057",
+      "claim": "现有目录刷新行为需在eval固定模型语义和variant时约束",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 333,
+          "excerpt": "def refresh_run_model_selection(payload):"
+        }
+      ]
+    },
+    {
+      "id": "S15",
+      "source_root": "platform",
+      "path": "backend/app/model_runtime.py",
+      "sha256": "1fb5d384ffb59772a03b5a089e552d02d4a9f5057c0d1ce2ea8ab25433205795",
+      "claim": "模型阶段也有运行范围限制，不能仅改create_run请求绕过",
+      "status": "SOURCE_VERIFIED",
+      "matches": [
+        {
+          "line": 209,
+          "excerpt": "raise ModelRuntimeError(\"MODEL_PRODUCTION_DISABLED\", \"当前模型运行仅开放本地合成或公开材料验证\")"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "SOURCE_VERIFIED": 15,
+    "live_integration_checks": 0
+  },
+  "design_example_check": {
+    "status": "PASS",
+    "type": "ARITHMETIC_ONLY",
+    "input_count": 5,
+    "unique_count": 4,
+    "selected_count": 2,
+    "correct_cny": "350.00",
+    "incorrect_with_freight_cny": "365.00",
+    "limitation": "合成说明样例独立算术核对，不是真实数据/产品链路测试"
+  }
+}

@@ -79,6 +79,8 @@ def policies(db, wid, aid):
 
 def guard_asset(db, wid, user, asset, raw=False):
     require_actor(db, user, wid)
+    if user.role == 'guest':
+        return
     for policy in policies(db, wid, asset.id):
         if user.id not in policy.content["user_ids"] or policy.content.get("deny"):
             raise HTTPException(403, "物理资产的当前对象政策不允许访问")

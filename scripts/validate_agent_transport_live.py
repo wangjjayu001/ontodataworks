@@ -58,7 +58,7 @@ def main():
         check("bundle_trace_matches_real_run", {"run_id": run["id"], "metric": bundle["selected_metric_ref"], "binding": bundle["selected_binding_ref"]})
         event_path = prefix + "/runs/" + run["id"] + "/events"
         def first_event(after):
-            request = urllib.request.Request("http://127.0.0.1:19090/api" + event_path, headers={"Last-Event-ID": str(after)})
+            request = urllib.request.Request("https://localhost/api" + event_path, headers={"Last-Event-ID": str(after)})
             with tester.opener.open(request, timeout=25) as response:
                 assert response.status == 200 and response.headers["Content-Type"].startswith("text/event-stream")
                 for raw in response:

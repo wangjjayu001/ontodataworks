@@ -1,0 +1,1395 @@
+{
+  "schema_version": "v13-acceptance/1.0",
+  "updated_at": "2026-12-04",
+  "timezone": "Asia/Shanghai",
+  "scope": "待实现的Meridian集成功能及链路；此文件是验收计划，不是执行结果",
+  "source_of_truth": "docs/plans/2026-12-01-v13-knowledge-evaluation-loop-plan.md",
+  "allowed_statuses": [
+    "NOT_RUN",
+    "PASS",
+    "FAIL",
+    "BLOCKED",
+    "NOT_APPLICABLE"
+  ],
+  "pass_requirements": [
+    "有对应构建、数据范围、真实/合成标识和执行证据",
+    "L0/现有单元测试不替代新增集成功能验收",
+    "NOT_APPLICABLE必须有审批依据，不能跳过关键场景",
+    "关键子项逐一通过；组合场景不能用一份局部报告代替全部格式/故障验收"
+  ],
+  "levels": {
+    "L0": "方案与源码核查",
+    "L1": "独立服务协议/鉴权/迁移",
+    "L2": "合成夹具整链与故障测试",
+    "L3": "获授权真实快照及实际模型/浏览器",
+    "L4": "重启/撤权/故障/运营演练"
+  },
+  "summary": {
+    "scenario_count": 45,
+    "NOT_RUN": 45,
+    "PASS": 0
+  },
+  "scenarios": [
+    {
+      "id": "AC01",
+      "title": "协议和能力握手",
+      "work_packages": [
+        "WP01"
+      ],
+      "level": "L1",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "外部目标功能开关关闭/开启及不兼容Schema",
+      "steps": [
+        "请求capabilities并分别提交兼容/旧版协议"
+      ],
+      "expected": [
+        "不兼容阻止启用",
+        "兼容回执含构建和Schema指纹"
+      ],
+      "required_evidence": [
+        "握手请求响应摘要",
+        "构建/Schema指纹"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC02",
+      "title": "身份空间与委托拒绝",
+      "work_packages": [
+        "WP01"
+      ],
+      "level": "L1",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "两空间两用户、过期签名和伪造actor",
+      "steps": [
+        "跨空间读任务/原件/导出",
+        "修改委托space/actor或重放事件"
+      ],
+      "expected": [
+        "拒绝越权及过期/重放",
+        "实际actor与服务主体都有审计"
+      ],
+      "required_evidence": [
+        "拒绝回执",
+        "服务/用户审计",
+        "空间绑定"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC03",
+      "title": "MySQL迁移与原生兼容",
+      "work_packages": [
+        "WP01",
+        "WP02"
+      ],
+      "level": "L1",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "独立Meridian测试库、原生task/session/result/annotation",
+      "steps": [
+        "迁移两次、回填后运行原生全流程并关闭外部开关回旧应用"
+      ],
+      "expected": [
+        "原生关联仍有效",
+        "外部nullable数据不被错误收缩",
+        "可按验证路径恢复"
+      ],
+      "required_evidence": [
+        "迁移前后计数/约束",
+        "原生回归",
+        "备份恢复回执"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC04",
+      "title": "命令幂等与hash冲突",
+      "work_packages": [
+        "WP01"
+      ],
+      "level": "L1",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "同case/variant/context的相同和不同hash请求",
+      "steps": [
+        "重复提交目标/任务/执行命令并模拟响应丢失"
+      ],
+      "expected": [
+        "同key返回同ID/job_ref",
+        "同key不同hash为409"
+      ],
+      "required_evidence": [
+        "去重ID清单",
+        "409回执",
+        "持久作业数"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC05",
+      "title": "固定修订与并发修改",
+      "work_packages": [
+        "WP01"
+      ],
+      "level": "L1",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "任务/标注两个客户端读取相同版本",
+      "steps": [
+        "并发保存并在运行中编辑任务"
+      ],
+      "expected": [
+        "CAS拒绝旧写",
+        "在途run保留原修订",
+        "编辑追加历史"
+      ],
+      "required_evidence": [
+        "冲突回执",
+        "任务/标注历史",
+        "run manifest"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC06",
+      "title": "异步执行与回调补偿",
+      "work_packages": [
+        "WP02",
+        "WP12"
+      ],
+      "level": "L2",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "两个执行项、可丢弃和重复回调的测试代理",
+      "steps": [
+        "提交得202后丢回调，再轮询补偿并重投旧回调"
+      ],
+      "expected": [
+        "持久job可查询",
+        "最终只形成一个结果版本",
+        "不重复执行"
+      ],
+      "required_evidence": [
+        "task/item/job关联",
+        "Inbox/Outbox",
+        "查询与回调摘要"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC07",
+      "title": "双侧重启与续跑",
+      "work_packages": [
+        "WP02",
+        "WP12"
+      ],
+      "level": "L4",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "执行已接收和已完成但未回传两种作业",
+      "steps": [
+        "分别重启平台worker与Meridian并恢复"
+      ],
+      "expected": [
+        "先按job_ref对账",
+        "不重复扣费/查询",
+        "无法恢复显式INTERRUPTED并新attempt"
+      ],
+      "required_evidence": [
+        "重启时间线",
+        "租约/job查询",
+        "attempt与usage"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC08",
+      "title": "judge失败独立重试",
+      "work_packages": [
+        "WP02",
+        "WP12"
+      ],
+      "level": "L2",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "问数已完成且业务断言已保存，judge返回429/格式错误",
+      "steps": [
+        "重试judge并核对问数执行次数"
+      ],
+      "expected": [
+        "只重试评分",
+        "原结果和断言保留",
+        "judge失败可直接标注"
+      ],
+      "required_evidence": [
+        "执行计数",
+        "评分attempt",
+        "原result hash"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC09",
+      "title": "取消与迟到回执",
+      "work_packages": [
+        "WP02",
+        "WP12"
+      ],
+      "level": "L4",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "queued/running/已完成三类执行项",
+      "steps": [
+        "停止批次，确认取消后投递迟到成功回执"
+      ],
+      "expected": [
+        "已完成保留",
+        "取消终态不复活",
+        "迟到结果仅归档"
+      ],
+      "required_evidence": [
+        "取消/执行时间线",
+        "状态机回执",
+        "迟到记录"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC10",
+      "title": "API分页完整性与业务错误",
+      "work_packages": [
+        "WP05",
+        "WP11"
+      ],
+      "level": "L2",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "正常分页、缺页、游标循环、HTTP200业务错误、429",
+      "steps": [
+        "按冻结响应执行采集、重试和完整性检查"
+      ],
+      "expected": [
+        "不把错误包当空集",
+        "关键缺页不发布",
+        "重试有上限",
+        "计数可对账"
+      ],
+      "required_evidence": [
+        "页面清单",
+        "完整性/错误/重试",
+        "水位"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC11",
+      "title": "增量水位与未知提交",
+      "work_packages": [
+        "WP05",
+        "WP11"
+      ],
+      "level": "L4",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "同水位多行、迟到、同键冲突、提交响应丢失",
+      "steps": [
+        "中断后续跑",
+        "模拟目标已提交但回执丢失"
+      ],
+      "expected": [
+        "已持久接收才推进对应checkpoint",
+        "先核对再写",
+        "不漏不重"
+      ],
+      "required_evidence": [
+        "源键/版本清单",
+        "checkpoint",
+        "目标回执"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC12",
+      "title": "类型精度与结构保真",
+      "work_packages": [
+        "WP05",
+        "WP10"
+      ],
+      "level": "L2",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "长ID/前导零/Decimal/false/0/null/缺失、两嵌套数组、带时区时间",
+      "steps": [
+        "真实执行解析/映射/单位换算并比较独立期望"
+      ],
+      "expected": [
+        "不先转浮点",
+        "不吞错转null",
+        "无默认笛卡尔展开",
+        "定位可回原值"
+      ],
+      "required_evidence": [
+        "逐字段diff",
+        "原始token",
+        "Locator",
+        "算子基数"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC13",
+      "title": "表格全量与公式缓存",
+      "work_packages": [
+        "WP05",
+        "WP10"
+      ],
+      "level": "L2",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "超过2000行和50列XLSX、缺公式缓存、CSV引号跨行、隐藏列",
+      "steps": [
+        "全量清洗后与Meridian预览分别比较"
+      ],
+      "expected": [
+        "预览上限不丢全量记录",
+        "公式缺缓存显式未知",
+        "CSV逻辑记录正确"
+      ],
+      "required_evidence": [
+        "源/输出计数",
+        "公式/单元格定位",
+        "预览截断说明"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC14",
+      "title": "多目标提交与隔离恢复",
+      "work_packages": [
+        "WP05",
+        "WP10"
+      ],
+      "level": "L4",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "数据/知识/用例三个输出目标和坏行；某目标提交超时",
+      "steps": [
+        "中断/重启并按持久回执恢复",
+        "审核暂不通过"
+      ],
+      "expected": [
+        "目标状态分开",
+        "坏行不消失",
+        "待审不冒充发布",
+        "已接收原件可继续处理"
+      ],
+      "required_evidence": [
+        "隔离清单",
+        "逐目标回执",
+        "原件hash与血缘"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC15",
+      "title": "知识投影与索引就绪",
+      "work_packages": [
+        "WP06"
+      ],
+      "level": "L2",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "已批准fragment和未批准草稿、一个索引失败文档",
+      "steps": [
+        "写新版本store，等待indexed、核hash/计数并运行探针"
+      ],
+      "expected": [
+        "草稿不进线上库",
+        "部分索引不激活",
+        "返回可追溯固定来源"
+      ],
+      "required_evidence": [
+        "投影manifest",
+        "doc状态/探针",
+        "源片段映射"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC16",
+      "title": "检索前ACL与候选隔离",
+      "work_packages": [
+        "WP06"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "不同权限群组的真实知识、候选库、隐藏金标库",
+      "steps": [
+        "以低权限身份执行联合检索并检查实际发出store列表"
+      ],
+      "expected": [
+        "请求只含有权store",
+        "返回再鉴权",
+        "隐藏/候选不泄漏"
+      ],
+      "required_evidence": [
+        "授权库清单",
+        "检索调用摘要",
+        "命中/拒绝证据"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC17",
+      "title": "来源更新撤权与patch冲突",
+      "work_packages": [
+        "WP06",
+        "WP11"
+      ],
+      "level": "L4",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "已发布来源后撤权/删除、版本漂移和人工patch",
+      "steps": [
+        "检索旧缓存并同步新来源，模拟权限状态未知"
+      ],
+      "expected": [
+        "撤权立即阻断消费",
+        "不静默覆盖patch",
+        "影响项待复核"
+      ],
+      "required_evidence": [
+        "权限/来源时间线",
+        "冲突diff",
+        "影响与待办"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC18",
+      "title": "真实一致快照与对账",
+      "work_packages": [
+        "WP03"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "获授权业务源、多关联表/完整API快照与定义文档",
+      "steps": [
+        "按一致快照方式导出、装载隔离源、核行数/键/总额"
+      ],
+      "expected": [
+        "证实同一真实数据包和数据截止",
+        "不把目录快照当数据快照"
+      ],
+      "required_evidence": [
+        "FixtureManifest",
+        "原件hash",
+        "对账和Steward签收"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC19",
+      "title": "独立业务金标",
+      "work_packages": [
+        "WP03"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "已签收真实fixture、批准口径、独立SQL/计算",
+      "steps": [
+        "从原始事实或独立报表重算并双人复核"
+      ],
+      "expected": [
+        "不复用被测清洗/编译同一错误",
+        "数值/NULL/边界规则冻结"
+      ],
+      "required_evidence": [
+        "gold代码/SQL与结果hash",
+        "Owner/Steward签收"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC20",
+      "title": "隐藏集泄漏检查",
+      "work_packages": [
+        "WP03"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "开发/验证/隐藏分组与不同访问身份",
+      "steps": [
+        "扫描被测输入/检索/few-shot/导出并试读gold"
+      ],
+      "expected": [
+        "隐藏金标只对scorer/授权评审开放",
+        "被测模型看不到测试答案"
+      ],
+      "required_evidence": [
+        "权限测试",
+        "上下文清单",
+        "泄漏扫描摘要"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC21",
+      "title": "版本变更与不可比阻断",
+      "work_packages": [
+        "WP03",
+        "WP13"
+      ],
+      "level": "L2",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "相同用例但变更fixture/候选/规则/模型manifest",
+      "steps": [
+        "拿旧回执申请新门禁",
+        "比较混合数据包结果"
+      ],
+      "expected": [
+        "拒绝旧门禁",
+        "差异可见",
+        "不把不可比结果形成公平对比"
+      ],
+      "required_evidence": [
+        "manifest diff",
+        "门禁失效回执",
+        "新run引用"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC22",
+      "title": "真实数据模型准入",
+      "work_packages": [
+        "WP03"
+      ],
+      "level": "L1",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "生产Agent禁用状态与未批准provider/数据范围",
+      "steps": [
+        "尝试用local_validation或伪造eval字段执行真实材料"
+      ],
+      "expected": [
+        "不绕过现有约束",
+        "只有独立授权eval上下文可进入T1"
+      ],
+      "required_evidence": [
+        "准入拒绝",
+        "服务身份",
+        "数据/模型授权回执"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC23",
+      "title": "多模型每项固定",
+      "work_packages": [
+        "WP04"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "同真实题集与fixture、实际模型A/B及不支持参数模型C",
+      "steps": [
+        "并发/交错运行A/B并预检C"
+      ],
+      "expected": [
+        "不切换全局配置",
+        "实际模型参数回执匹配variant",
+        "C明确不兼容"
+      ],
+      "required_evidence": [
+        "variant/模型回执",
+        "目录指纹",
+        "交错执行表"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC24",
+      "title": "原问数链实际查询",
+      "work_packages": [
+        "WP04"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "有Binding和知识的真实案例、只读隔离数据连接",
+      "steps": [
+        "通过Meridian外部任务运行原agent/planner/Gate/query"
+      ],
+      "expected": [
+        "真实访问隔离fixture",
+        "无生产查询",
+        "本体/知识引用固定"
+      ],
+      "required_evidence": [
+        "任务/job/需求项/查询关联",
+        "数据库审计",
+        "结果hash"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC25",
+      "title": "多轮澄清与新分支",
+      "work_packages": [
+        "WP04"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "已录制语义槽位脚本、产生新澄清分支的模型",
+      "steps": [
+        "重跑并匹配脚本，模拟缺分母/缺字段/新槽位"
+      ],
+      "expected": [
+        "匹配才回答",
+        "本次服务身份确认/授权",
+        "新分支NEEDS_INTERACTION"
+      ],
+      "required_evidence": [
+        "交互脚本与匹配",
+        "确认hash",
+        "新分支回执"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC26",
+      "title": "模型故障与分母",
+      "work_packages": [
+        "WP04",
+        "WP12"
+      ],
+      "level": "L2",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "超时/429/格式错/不可用与正常执行项混合",
+      "steps": [
+        "跑完整批次并导出指标"
+      ],
+      "expected": [
+        "故障不静默剔除",
+        "无自动换模型",
+        "明确可重试与终态"
+      ],
+      "required_evidence": [
+        "全矩阵执行项",
+        "失败阶段",
+        "指标分子分母"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC27",
+      "title": "重复稳定性与预算",
+      "work_packages": [
+        "WP04",
+        "WP12"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "同模型同关键用例repeat=3，有限成本与时间预算",
+      "steps": [
+        "交错重复运行并检查重试attempt"
+      ],
+      "expected": [
+        "repeat与attempt分开",
+        "保留最差/全部结果",
+        "不重试到通过"
+      ],
+      "required_evidence": [
+        "重复结果表",
+        "usage/未知原因",
+        "预算回执"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC28",
+      "title": "业务断言与judge分离",
+      "work_packages": [
+        "WP07"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "独立gold350.00与模型错误365.00的案例",
+      "steps": [
+        "让judge评分后查看最终业务门禁"
+      ],
+      "expected": [
+        "高judge分不抵消金额FAIL",
+        "工程/业务/judge/人工并列"
+      ],
+      "required_evidence": [
+        "数值diff",
+        "原生评分",
+        "业务规则/门禁回执"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC29",
+      "title": "成功失败取消直接标注",
+      "work_packages": [
+        "WP08"
+      ],
+      "level": "L2",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "成功/失败/取消/NEEDS_INTERACTION/无judge五类目标",
+      "steps": [
+        "在同案例详情分别保存标签/更正/无法判定"
+      ],
+      "expected": [
+        "不强制先有成功judge或数值分数",
+        "目标不依赖伪造session"
+      ],
+      "required_evidence": [
+        "各状态标注回执",
+        "外部target关联",
+        "页面证据"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC30",
+      "title": "结构化更正与历史",
+      "work_packages": [
+        "WP08"
+      ],
+      "level": "L2",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "同目标两客户端、两个标注者、已有被引用修订",
+      "steps": [
+        "并发编辑、更正分母/时间/单位，撤销当前头"
+      ],
+      "expected": [
+        "CAS拒绝旧写",
+        "历史不覆盖",
+        "引用版本仍可追溯"
+      ],
+      "required_evidence": [
+        "标注revision列表",
+        "冲突",
+        "结构化更正和引用"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC31",
+      "title": "外部目标统计导出",
+      "work_packages": [
+        "WP02",
+        "WP08"
+      ],
+      "level": "L2",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "session_id为NULL的多case/variant/attempt混合原生数据",
+      "steps": [
+        "查latest统计、队列、详情、重评、筛选、授权导出"
+      ],
+      "expected": [
+        "不把NULL合并为同会话",
+        "原生结果不变",
+        "所有失败/尝试可查"
+      ],
+      "required_evidence": [
+        "API/导出对账",
+        "原生兼容",
+        "item级统计"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC32",
+      "title": "分歧裁决与职责审核",
+      "work_packages": [
+        "WP08",
+        "WP13"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "人工分歧、Owner/Steward/Publisher不同角色",
+      "steps": [
+        "裁决后提出知识/语义/用例去向并修改旧标注"
+      ],
+      "expected": [
+        "各去向独立审核",
+        "修改使旧裁决待复核",
+        "无越权自动发布"
+      ],
+      "required_evidence": [
+        "固定标注/裁决引用",
+        "审批链",
+        "拒绝及待复核"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC33",
+      "title": "用户确认回流幂等",
+      "work_packages": [
+        "WP08",
+        "WP09"
+      ],
+      "level": "L2",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "意图/口径确认、更正/认可与重复事件",
+      "steps": [
+        "确认后Meridian暂不可用再恢复并重投"
+      ],
+      "expected": [
+        "先显示已收集待同步",
+        "最终仅同一候选",
+        "确认类型不互认"
+      ],
+      "required_evidence": [
+        "确认快照",
+        "Outbox/Inbox",
+        "待审ID与UI"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC34",
+      "title": "候选回归激活与回滚",
+      "work_packages": [
+        "WP06",
+        "WP13"
+      ],
+      "level": "L4",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "旧完整部署、新语义/知识候选、索引失败/回归失败",
+      "steps": [
+        "未激活候选上执行评测，再CAS激活或回退"
+      ],
+      "expected": [
+        "失败保留旧完整包",
+        "通过才激活",
+        "不要求先上线再测"
+      ],
+      "required_evidence": [
+        "候选manifest",
+        "回归/门禁",
+        "CAS与回滚回执"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC35",
+      "title": "统一产品体验",
+      "work_packages": [
+        "WP07"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "平台普通用户/标注者/管理员、真实集成服务",
+      "steps": [
+        "浏览器完成来源/任务/案例/打标/修复跳转和刷新"
+      ],
+      "expected": [
+        "无需二次登录",
+        "上下文保留",
+        "LOG_REVIEW与REPLAY双模式可选且成绩用途明确区分",
+        "自动评测任务、批次、筛选、触发和详情按AE01–AE24逐项验收；仅单条评分不算完成",
+        "技术密钥不进浏览器"
+      ],
+      "required_evidence": [
+        "浏览器步骤/截图",
+        "网络权限摘要",
+        "角色验证"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC36",
+      "title": "修复闭环与再次使用",
+      "work_packages": [
+        "WP08",
+        "WP13"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "一个真实问题的规则失败及人工更正",
+      "steps": [
+        "修复版本、独立复测、审批发布，再次问同业务问题"
+      ],
+      "expected": [
+        "可追到修复与新结果",
+        "旧评测保留",
+        "回归无关键新增失败"
+      ],
+      "required_evidence": [
+        "case到发布全链ID",
+        "前后配对diff",
+        "新问数结果"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC37",
+      "title": "历史记录只作候选",
+      "work_packages": [
+        "WP09"
+      ],
+      "level": "L2",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "已有历史运行与待审记录",
+      "steps": [
+        "按范围预览/回补/暂停续跑并选择问题入题集"
+      ],
+      "expected": [
+        "回补不执行模型/SQL",
+        "缺证据可见",
+        "正式测评另起job"
+      ],
+      "required_evidence": [
+        "回补游标",
+        "模型/SQL调用计数",
+        "候选与新run"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC38",
+      "title": "题集覆盖与分组",
+      "work_packages": [
+        "WP03"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "真实历史获授权选题、边界样本和同模板改写",
+      "steps": [
+        "建立分组切分并检查各业务风险覆盖"
+      ],
+      "expected": [
+        "改写簇不跨隐藏/开发",
+        "支持应拒绝/应澄清",
+        "数量及缺口披露"
+      ],
+      "required_evidence": [
+        "dataset manifest",
+        "group/split报告",
+        "覆盖表"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC39",
+      "title": "跨provider阶段契约",
+      "work_packages": [
+        "WP04"
+      ],
+      "level": "L1",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "Codex bridge与至少一个Meridian provider、错误Schema回包",
+      "steps": [
+        "通过同一阶段接口调用并模拟不支持参数/工具"
+      ],
+      "expected": [
+        "严格Schema校验",
+        "能力不符阻断",
+        "实际模型参数和usage可追溯"
+      ],
+      "required_evidence": [
+        "provider能力",
+        "阶段请求响应摘要",
+        "Schema指纹"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    },
+    {
+      "id": "AC40",
+      "title": "不同judge人工校准",
+      "work_packages": [
+        "WP07"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "同一固定输出、两个judge及30至50条双人标注",
+      "steps": [
+        "分别评分并与裁决对比"
+      ],
+      "expected": [
+        "单独报告关键误判/分歧",
+        "不混为问数模型成绩"
+      ],
+      "required_evidence": [
+        "judge/rubric修订",
+        "双标/裁决",
+        "校准报告"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC41",
+      "title": "真实原件清洗模型对比",
+      "work_packages": [
+        "WP10"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "签收真实原件、独立字段/片段金标、两抽取模型/recipe",
+      "steps": [
+        "Meridian调度同cleaning runner实际重清洗"
+      ],
+      "expected": [
+        "先比完整性/结构/定位/抽取再比下游问数",
+        "失败可打标"
+      ],
+      "required_evidence": [
+        "原件/产物diff",
+        "抽取评分",
+        "下游回归"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC42",
+      "title": "工具事件接入与断点",
+      "work_packages": [
+        "WP10",
+        "WP11"
+      ],
+      "level": "L4",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "只读MCP结构化返回、SLS窗口、Webhook重复乱序、对象文件清单",
+      "steps": [
+        "保留所有内容块并分批处理，注入429/断网/重复"
+      ],
+      "expected": [
+        "不只保留文本回退",
+        "持久接收才确认",
+        "窗口/文件完整",
+        "不触发普通会话"
+      ],
+      "required_evidence": [
+        "原始受控引用",
+        "清单/offset",
+        "幂等/游标回执"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC43",
+      "title": "格式矩阵与未解析边界",
+      "work_packages": [
+        "WP10",
+        "WP11"
+      ],
+      "level": "L2",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "飞书Docx/Wiki、JSON/XML/YAML/代码及PDF/OCR/PPTX/Parquet/ZIP等A/B夹具",
+      "steps": [
+        "按清洗矩阵逐格式解析/定位并模拟缺附件/加密/不支持"
+      ],
+      "expected": [
+        "每个适用格式有独立子回执",
+        "未解析不计覆盖",
+        "不执行宏/代码"
+      ],
+      "required_evidence": [
+        "格式子报告",
+        "Locator对照",
+        "缺口/计数/截断"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC44",
+      "title": "资源隔离与运营告警",
+      "work_packages": [
+        "WP12"
+      ],
+      "level": "L4",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "在线问数并发、批量评测/索引、限额及投递积压",
+      "steps": [
+        "压测并触发模型限流/队列超限/死信/超预算"
+      ],
+      "expected": [
+        "在线优先级及池隔离",
+        "有界重试",
+        "停止新项并保留结果",
+        "可认领恢复"
+      ],
+      "required_evidence": [
+        "延迟分位数",
+        "并发/预算",
+        "积压死信和恢复"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": false
+    },
+    {
+      "id": "AC45",
+      "title": "真实样板联合兼容验收",
+      "work_packages": [
+        "WP14"
+      ],
+      "level": "L3",
+      "preconditions": [
+        "仅使用独立集成测试环境；记录平台/Meridian/executor构建与迁移版本",
+        "已完成对应工作包且具备必要的数据、用户及模型授权"
+      ],
+      "input": "L1-L4关键场景通过、真实数据签收及两个实际模型",
+      "steps": [
+        "完成接入清洗到问数评测/标注修复发布，并跑Meridian原生回归"
+      ],
+      "expected": [
+        "证据串通且无关键失败",
+        "无伪造session/隐藏泄漏",
+        "原生功能可用"
+      ],
+      "required_evidence": [
+        "完整真实样板清单",
+        "原生回归",
+        "联合签收与范围声明"
+      ],
+      "status": "NOT_RUN",
+      "execution_receipt": null,
+      "release_blocking": true
+    }
+  ],
+  "release_policy": {
+    "critical_scenarios": [
+      "AC02",
+      "AC03",
+      "AC04",
+      "AC07",
+      "AC09",
+      "AC10",
+      "AC11",
+      "AC12",
+      "AC13",
+      "AC14",
+      "AC15",
+      "AC16",
+      "AC17",
+      "AC18",
+      "AC19",
+      "AC20",
+      "AC21",
+      "AC22",
+      "AC23",
+      "AC24",
+      "AC25",
+      "AC28",
+      "AC30",
+      "AC31",
+      "AC32",
+      "AC34",
+      "AC36",
+      "AC39",
+      "AC45"
+    ],
+    "critical_rule": "所有关键场景及适用子项必须PASS，不可用judge均分或其他场景通过抵销",
+    "complete_release_rule": "完整v1.3须45项全部执行；非关键不适用项要有明确范围与审批，FAIL/BLOCKED/NOT_RUN不能声明完整通过",
+    "business_thresholds": "由真实基线校准后Owner冻结阈值及容差修订，门禁引用确切修订"
+  }
+}
