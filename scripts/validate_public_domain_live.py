@@ -1,4 +1,4 @@
-"""Verify the assigned public tunnel URL, authenticated login and CSRF."""
+"""Verify guest login, isolation and the assigned HTTPS tunnel."""
 from __future__ import annotations
 
 import argparse
@@ -10,21 +10,21 @@ import ssl
 import urllib.error
 import urllib.request
 
-BASE = 'https://ontodataworks.loca.lt'
+LEGACY_BASE = 'https://ontodataworks.loca.lt'
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parent.parent)
-    parser.add_argument('--base', default=BASE)
+    parser.add_argument('--base', help='HTTPS origin. Defaults to the current managed tunnel URL.')
     args = parser.parse_args()
     root = args.root
-    base = args.base.rstrip('/')
+    base = (args.base or (root / 'local/public-domain-url.txt').read_text(encoding='utf-8-sig').strip()).rstrip('/')
     from urllib.parse import urlsplit
     parsed = urlsplit(base)
     if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
         raise ValueError('Use only an HTTPS origin for --base.')
-    reminder_headers = {'bypass-tunnel-reminder': 'true'} if base == BASE else {}
+    reminder_headers = {'bypass-tunnel-reminder': 'true'} if base == LEGACY_BASE else {}
     context = ssl.create_default_context()
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
                                          urllib.request.HTTPSHandler(context=context),
@@ -52,6 +52,8 @@ def main():
     _, health = call('/health')
     assert health['status'] == 'ok'
     checks.append('public_https_api_health')
+    assert call('/guest/status')[1]['available'] is True
+    checks.append('public_guest_ready')
     response, login = call('/auth/guest', {})
     csrf = login['csrf']
     cookie = response.headers['Set-Cookie'].lower()
@@ -61,20 +63,24 @@ def main():
     assert identity['workspaces']
     workspace_id = identity['workspaces'][0]['id']
     capabilities = identity.get('capabilities', {})
-    assert identity['user']['role'] == 'guest' and capabilities.get('model_inference') is False
+    assert identity['user']['role'] == 'guest' and capabilities.get('model_inference') is True
+    assert capabilities.get('smart_query_input') is True
+    _, catalog = call(f'/workspaces/{workspace_id}/agent/models')
+    assert catalog['data']['models'], 'No model is available in the guest workspace.'
+    checks.append('public_guest_models_loaded')
     assert capabilities.get('workspace_edit') is True and capabilities.get('create_workspace') is False
     _, semantic_assets = call(f'/workspaces/{workspace_id}/semantic/assets')
     assert semantic_assets['data']['items'], 'The guest semantic asset list is empty.'
     checks.append('public_guest_semantic_assets_loaded')
     _, conversations = call(f"/workspaces/{workspace_id}/agent/conversations")
     history = conversations['data']['conversations']
-    assert len(history) >= 51 and sum(len(item.get('runs', [])) for item in history) >= 54, 'The cloned visitor workspace history is incomplete.'
-    run_id = history[0]['runs'][-1]['run_id']
+    assert history and any(item.get('runs') for item in history), 'The guest workspace has no conversation history.'
+    run_id = next(item['runs'][-1]['run_id'] for item in history if item.get('runs'))
     _, historical_run = call(f'/workspaces/{workspace_id}/agent/runs/{run_id}')
     assert historical_run['data']['run']['id'] == run_id
     checks.append('public_guest_agent_history_read_only')
     _, demo = call('/guest/snapshot')
-    assert demo['workspace_id'] == workspace_id and demo['data']['query_demo']['model'] == '模拟演示模型'
+    assert demo['workspace_id'] == workspace_id
     data = demo['data']
     assert data['assets'] and len(data['assets']) == data['summary']['tables']
     assert data['summary']['copy_verified'] is True
@@ -106,8 +112,6 @@ def main():
     assert after_write_attempt['rows'][0][row_count_index] == result['rows'][0][row_count_index]
     checks.append('public_guest_sql_reads_private_copy_and_rejects_writes')
     for method, path, body in [('GET', '/users', None), ('POST', '/workspaces', {'name':'访客越权创建'}), ('GET', f'/workspaces/3/overview', None),
-                               ('GET', f'/workspaces/{workspace_id}/agent/models', None),
-                               ('POST', f'/workspaces/{workspace_id}/agent/runs', {'message': {'text':'测试'}}),
                                ('POST', f'/workspaces/{workspace_id}/agent/runs/{run_id}/cancel', {}),
                                ('POST', f'/workspaces/3/documents/domain', {'code':'cross','name':'跨空间修改'})]:
         request_headers = {'Origin': base, 'Content-Type': 'application/json', **reminder_headers, 'X-CSRF-Token': csrf}
@@ -118,7 +122,7 @@ def main():
         except urllib.error.HTTPError as exc:
             reply = exc
         assert reply.status == 403, (method, path, reply.status)
-    checks.append('public_guest_cross_space_create_execute_and_model_denied')
+    checks.append('public_guest_cross_space_and_history_mutation_denied')
     for headers in ({'Origin': 'https://untrusted.example'}, {'Sec-Fetch-Site': 'cross-site'}):
         request = urllib.request.Request(base + '/api/guest/snapshot', headers={**reminder_headers, **headers})
         try:

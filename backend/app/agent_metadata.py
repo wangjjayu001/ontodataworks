@@ -71,7 +71,7 @@ def metadata_job(job_id):
             try:
                 candidate=normalize_metadata_candidate(plan,discovery,intent,bundle,previous.get('answers',[]))
                 frame,preview=compile_metadata_preview(candidate,intent,bundle,row.id,req['id'],{'id':'availability-only'})
-                checks=source_check(db,row.workspace_id,frame,preview,explain=False)
+                checks=source_check(db,row.workspace_id,frame,preview,user=user,explain=False)
                 availability={'status':'NO_DATA' if checks.get('no_data') else 'AVAILABLE','label':'当前时间与筛选下没有有效记录' if checks.get('no_data') else '已核对来源结构及对应数据',
                     'checked_at':checks.get('checked_at'),'period_counts':checks.get('measure_row_counts',{}),
                     'sources':checks.get('verified_sources',[]),'scope':'local_validation'}
@@ -79,6 +79,42 @@ def metadata_job(job_id):
                     gaps=['当前日期与筛选条件下没有有效记录，请修改范围后重新查找。'];candidate=None
             except PlanningBlocked as exc:
                 gaps=[exc.message];candidate=None;validation_error={'code':exc.code,'message':exc.message}
+        # A guest snapshot intentionally hides order_id.  The published local
+        # binding already defines order_count on the order-grain fact table,
+        # so a row count is a safe, metadata-only fallback when the model
+        # proposes an unusable measure or asks for a unit for this count.
+        # Keep this narrow and still run the same candidate and source checks.
+        if candidate is None and user.role == 'guest' and bundle.get('selected_metric_ref', {}).get('asset_id') == 'metric:order_count':
+            fallback_table = next((table for table in discovery.get('tables', [])
+                if table.get('dataset_id') == 'dwd.fct_orders'), None)
+            if fallback_table:
+                time_field = next((field for field in fallback_table.get('fields', [])
+                    if field.get('field_id') == 'purchased_at'), None)
+                if time_field:
+                    fallback_plan = {
+                        'catalog_snapshot_id': fallback_table['catalog_snapshot_id'],
+                        'datasource_id': fallback_table['datasource_id'],
+                        'dataset_id': fallback_table['dataset_id'],
+                        'operation': 'COUNT_ROWS',
+                        'time_field_id': 'purchased_at',
+                        'dimension_field_ids': [],
+                        'filters': [],
+                        'name': '订单量（按订单事实表记录计数）',
+                        'definition': '按订单事实表在下单时间范围内的可访问记录数统计订单量，仅用于本地技术验证。',
+                    }
+                    fallback_answers = list(previous.get('answers', [])) + [
+                        {'slot': 'time', 'answer': '按订单下单时间 purchased_at 统计'}]
+                    try:
+                        candidate = normalize_metadata_candidate(fallback_plan, discovery, intent, bundle, fallback_answers)
+                        frame, preview = compile_metadata_preview(candidate, intent, bundle, row.id, req['id'], {'id': 'availability-only'})
+                        checks = source_check(db, row.workspace_id, frame, preview, user=user, explain=False)
+                        availability = {'status': 'NO_DATA' if checks.get('no_data') else 'AVAILABLE',
+                            'label': '当前时间与筛选下没有有效记录' if checks.get('no_data') else '已核对订单事实表及对应数据',
+                            'checked_at': checks.get('checked_at'), 'period_counts': checks.get('measure_row_counts', {}),
+                            'sources': checks.get('verified_sources', []), 'scope': 'local_validation'}
+                        validation_error = None
+                    except PlanningBlocked:
+                        candidate = None
         req['data_availability']=availability or {'status':'MISSING_FIELDS','label':'已查目录，尚未找到支撑当前口径的完整数据',
             'checked_table_count':len(discovery['tables']),'checked_field_count':sum(len(t['fields']) for t in discovery['tables']),
             'model_table_count':model_context['model_table_count'],'model_field_count':model_context['model_field_count'],

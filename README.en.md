@@ -2,7 +2,7 @@
 
 **A DataWorks-inspired data platform with an ontology-driven semantic data query agent.**
 
-Current source release: **v1.3.2**. See the [release notes](docs/releases/v1.3.2.md).
+Current source release: **v1.4**. See the [release notes](docs/releases/v1.4.md).
 
 OntoDataWorks connects ingestion, warehouse modeling, SQL development, scheduling, quality, catalog/lineage and data services with governed semantic assets, versioned metric bindings, retrieval and controlled NL2SQL execution.
 

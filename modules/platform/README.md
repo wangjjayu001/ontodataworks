@@ -21,6 +21,7 @@ PR scope：`platform`；GitHub 标签：`module:platform`。
 - `backend/app/prepare_guest.py`
 - `backend/app/migrate_guest.py`
 - `backend/app/provision_guest_workspace.py`
+- `backend/app/enable_guest_model.py`
 - `frontend/src/guest.css`
 - `frontend/src/login.css`
 - `frontend/src/WorkspaceUi.jsx`

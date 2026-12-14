@@ -55,7 +55,7 @@ class CliConfiguration:
         route_matches = all(actual_provider.get(key) == self.provider_configuration.get(key)
                             for key in ("base_url", "wire_api", "env_key", "requires_openai_auth")) if self.isolated else True
         if (configuration.get("model_provider") != expected_provider
-                or configuration.get("model") != self.public["configured_model"]
+                or (self.public["configured_model"] and configuration.get("model") != self.public["configured_model"])
                 or not route_matches
                 or (self.public.get("reasoning_effort")
                     and configuration.get("model_reasoning_effort") != self.public["reasoning_effort"])):
@@ -86,12 +86,17 @@ def load_cli_configuration(*, home=None, environment=None):
                 raise config_error()
             provider_id, name, raw = rows[0]
             proxy = db.execute("SELECT live_takeover_active,listen_address,listen_port FROM proxy_config WHERE app_type='codex'").fetchone() if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='proxy_config'").fetchone() else None
+            # CC Switch stores a blank preset for an official CLI login.
+            official = ("category" in {column[1] for column in db.execute("PRAGMA table_info(providers)")}
+                        and db.execute("SELECT 1 FROM providers WHERE app_type='codex' AND id=? AND category='official'",
+                                       (provider_id,)).fetchone() is not None)
         payload = json.loads(raw)
         configuration = tomllib.loads(payload["config"])
         model = configuration.get("model")
         provider_key = configuration.get("model_provider", "openai")
         effort = configuration.get("model_reasoning_effort")
-        if not isinstance(model, str) or not model.strip() or len(model) > 160:
+        use_default = official and not configuration and not payload.get("auth") and not (proxy and proxy[0])
+        if not use_default and (not isinstance(model, str) or not model.strip() or len(model) > 160):
             raise config_error()
         if effort is not None and effort not in {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}:
             raise config_error()
@@ -111,7 +116,7 @@ def load_cli_configuration(*, home=None, environment=None):
         public = {"source": "cc-switch", "provider_id": provider_id, "provider_name": str(name)[:120],
                   "configured_model": model, "reasoning_effort": effort, "loaded_at": loaded_at,
                   "proxy_takeover": bool(proxy and proxy[0])}
-        arguments = ["-c", "model=" + toml_value(model)]
+        arguments = [] if use_default else ["-c", "model=" + toml_value(model)]
         if effort:
             arguments.extend(["-c", "model_reasoning_effort=" + toml_value(effort)])
         if provider_key == "openai" and not credential and not public["proxy_takeover"]:

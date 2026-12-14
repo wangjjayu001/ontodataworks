@@ -17,7 +17,7 @@
 
 安装 CC Switch 时，桥接启动会只读当前用户 `.cc-switch/settings.json` 的 `currentProviderCodex` 与 `cc-switch.db` 对应 Codex provider；没有本机选择时使用数据库唯一的 `is_current` 项。读取当前服务商、模型、推理强度和凭据，不修改 CC Switch 或个人 Codex 配置。自定义 CC Switch 目录可用 `ONTODATAWORKS_CC_SWITCH_HOME` 指定；指定位置无效或现有配置错误时明确失败，不能切换到另一服务商。
 
-自定义 API 服务商通过子进程专用环境变量传递密钥，使用临时 CLI home 和明确的 provider 覆盖；参数、日志和 HTTP 响应不包含密钥或认证内容。官方无 API key 的模式继续由 CLI 使用原有登录。启用了 CC Switch 实时代理接管时，必须验证个人实时配置指向登记的本地代理端口才可使用。
+自定义 API 服务商通过子进程专用环境变量传递密钥，使用临时 CLI home 和明确的 provider 覆盖；参数、日志和 HTTP 响应不包含密钥或认证内容。官方无 API key 的模式继续由 CLI 使用原有登录。仅当 CC Switch 明确标注为官方预设、配置与认证均为空且代理接管关闭时，允许 CLI 目录提供默认模型，仍校验实际服务商为 openai。启用了 CC Switch 实时代理接管时，必须验证个人实时配置指向登记的本地代理端口才可使用。
 
 在 CC Switch 切换服务商、模型或凭据后，执行 `./Manage-Workbench.ps1 -Action Restart`。该入口先有序停止工作台，再重启 bridge 读取最新配置，然后启动平台；单独重载模型可用 `./scripts/Start-CodexBridge.ps1 -ReloadConfig`。普通 `Start` 仍复用现有 bridge。bridge 在每次 CLI session 初始化后核对 config/read 的实际 provider、模型和推理强度；模型目录默认项跟随本次加载的有效模型。模型不在实际目录中或推理强度不受支持时明确报错。
 

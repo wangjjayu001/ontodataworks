@@ -14,7 +14,7 @@ v1.2 新增数据地图表工作页、表级/字段级血缘和问数确认后�
 
 自动评测提供独立任务、日志/重放、定时/实时、批次、完整模型评分和人工复核，见[功能说明](docs/features/v13-knowledge-evaluation.md)、[专用服务部署与启停](docs/deployment/automatic-evaluation.md)。
 
-当前源码发布版本为 **v1.3.2**，更新内容与验收范围见[发布说明](docs/releases/v1.3.2.md)。
+当前源码发布版本为 **v1.4**，更新内容与验收范围见[发布说明](docs/releases/v1.4.md)。
 
 ## 1. 环境要求
 

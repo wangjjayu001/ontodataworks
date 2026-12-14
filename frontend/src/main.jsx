@@ -9,7 +9,8 @@ import './styles.css';
 import './login.css';
 import './ui-theme.css';
 const loadWorkbench=()=>import('./Workbench.jsx');
-const prepareWorkbench=()=>{loadWorkbench().catch(()=>{});};
+let prepared;
+const prepareWorkbench=()=>{prepared??=loadWorkbench().catch(()=>{prepared=null;});};
 const Workbench=lazy(loadWorkbench);
 class AppBoundary extends React.Component{
  state={error:false};
@@ -21,6 +22,6 @@ function App(){
  const loadSession=useCallback(async()=>{const data=await api('/auth/me');setCsrf(data.csrf);setSession(data);setError('');},[]);
  useEffect(()=>{let active=true;if(localStorage.getItem('wb.workspace'))prepareWorkbench();api('/auth/me').then(data=>{if(active){setCsrf(data.csrf);setSession(data);}}).catch(e=>{if(active&&e.status!==401)setError(e.message);}).finally(()=>{if(active)setBoot(false);});return()=>{active=false;};},[]);
  const loading=<div className="boot" role="status"><img src="/mark.svg" alt=""/><span>正在连接工作空间…</span></div>;
- return <ConfigProvider locale={zhCN} theme={uiTheme}><AppBoundary>{boot?loading:session?<Suspense fallback={loading}><Workbench initialSession={session} onLogout={()=>setSession(null)}/></Suspense>:<>{error&&<div role="alert">{error}</div>}<Login onLogin={loadSession} onPrepare={prepareWorkbench}/></>}</AppBoundary></ConfigProvider>;
+ return <ConfigProvider locale={zhCN} theme={uiTheme} button={{autoInsertSpace:false}}><AppBoundary>{boot?loading:session?<Suspense fallback={loading}><Workbench initialSession={session} onLogout={()=>setSession(null)}/></Suspense>:<>{error&&<div role="alert">{error}</div>}<Login onLogin={loadSession} onPrepare={prepareWorkbench}/></>}</AppBoundary></ConfigProvider>;
 }
 createRoot(document.getElementById('root')).render(<App/>);

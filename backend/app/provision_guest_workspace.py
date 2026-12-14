@@ -46,8 +46,10 @@ def _rewrite_json(value, key, wid, guest_id, resource_ids, asset_ids, id_maps):
         'datasource_id': 'wb_datasource',
     }
     parent = related_ids.get(key)
-    if parent and value in id_maps[parent]:
-        return id_maps[parent][value]
+    if parent:
+        if key == 'datasource_id' and isinstance(value, str) and value.isascii() and value.isdecimal():
+            return str(id_maps[parent].get(int(value), value))
+        return id_maps[parent].get(value, value)
     if key in {'domain_id', 'atomic_metric_id'} and isinstance(value, int):
         return resource_ids.get(value, value)
     if key == 'dimension_ids' and isinstance(value, list):
@@ -239,6 +241,9 @@ def provision(source_id: int = 3):
                     value['conversation_id'] = id_maps['wb_agent_conversation'][value['conversation_id']]
                 if 'run_id' in table.c and value.get('run_id') in id_maps['wb_agent_run']:
                     value['run_id'] = id_maps['wb_agent_run'][value['run_id']]
+                for key, parent in (('release_id', 'wb_semantic_release'), ('index_snapshot_id', 'wb_semantic_index_snapshot')):
+                    if key in table.c and value.get(key) in id_maps[parent]:
+                        value[key] = id_maps[parent][value[key]]
                 if 'workspace_id' in table.c:
                     value['workspace_id'] = target_id
                 if 'id' in table.c and table.c.id.primary_key:

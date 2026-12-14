@@ -18,7 +18,7 @@ Get-Content local/public-domain-url.txt
 
 Cloudflare Quick Tunnel 程序位于 `local/bin/cloudflared.exe`。隧道 PID、临时网址、启用标记和日志保存在 Git 忽略的 local 目录。Start 和登录后计划任务维护隧道，并在每次新网址分配后更新 API 允许来源。Stop 同时关闭公网隧道并暂停自动恢复，再次 Start 获取新网址。移除启用标记并执行 Stop-PublicDomain.ps1 可仅关闭公网访问。
 
-Start 会检查连接器的 readiness。已失效或无法连接的旧隧道会重新创建。启动成功前还会核对公网 API health，成功后将当前网址同步到部署目录的公网快捷方式。浏览器中收藏的旧网址需替换为 `local/public-domain-url.txt` 中的最新地址。恢复与登录验收见[修复记录](../reports/2026-12-03-public-tunnel-recovery.md)。
+Start 会同时检查连接器和公网 API。公网失效而本机 API 正常时会重新创建隧道。Cloudflare 返回 429 时会等待后重试两次。启动成功前还会核对公网 API health，成功后将当前网址同步到部署目录的公网快捷方式。浏览器中收藏的旧网址需替换为 `local/public-domain-url.txt` 中的最新地址。恢复与登录验收见[修复记录](../reports/2026-12-03-public-tunnel-recovery.md)。
 
 ## 证书
 
@@ -57,6 +57,6 @@ Get-ScheduledTaskInfo -TaskName OntoDataWorks-LocalRuntime
 
 Stop 会写 `local/autostart.paused`，自动任务尊重暂停；手动 Start/Restart 恢复自动运行。请通过管理入口停止服务，单独 `docker stop` 会被自动恢复。移除任务保留运行中的服务、数据卷与证书；若要清理信任根，在当前用户证书管理器中核对本项目 `local/tls/root-ca.crt` 的指纹后删除对应根证书。
 
-登录 Cookie 使用 Secure/HttpOnly/SameSite Strict，写请求仅接受本机两个 HTTPS Origin 和 `https://ontodataworks.loca.lt`。HTTP 跳转不能替代为脚本配置正确的 HTTPS URL；旧脚本的 POST 请改用 HTTPS，避免携带旧 Origin。
+登录 Cookie 使用 Secure/HttpOnly/SameSite Strict，写请求仅接受本机两个 HTTPS Origin 和已配置的公网 Origin。HTTP 跳转不能替代为脚本配置正确的 HTTPS URL；旧脚本的 POST 请改用 HTTPS，避免携带旧 Origin。
 
 客户端发现服务商分配了随机子域时会立即关闭并每 15 秒重试请求名称。`local/public-domain-state.json` 记录 connecting/retrying/connected；connected 表示名称已分配，公网 API health 返回 ok 才表示端到端可达。

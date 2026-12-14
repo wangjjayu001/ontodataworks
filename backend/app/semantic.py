@@ -187,16 +187,25 @@ def resolve_physical(db, wid, target, snapshot_cache=None):
 
 def can_read_physical(db,wid,user,target,scope="local_validation",snapshot_cache=None):
     if user.role == 'guest':
+        if scope != "local_validation" or not target.get("datasource_id"):
+            return False
         try:
-            from .guest import guest_source_for, verified_guest_snapshot, guest_snapshot_allows_field
-            snapshot=verified_guest_snapshot(db,user,wid)
-            source=guest_source_for(db,user,wid,target.get("datasource_id"))
-            if not snapshot or not source:
+            from .guest import guest_source_for, verified_guest_snapshot, guest_preview_columns
+            cache = snapshot_cache if snapshot_cache is not None else {}
+            key = ("guest_physical_access", wid, user.id)
+            if key not in cache:
+                snapshot = verified_guest_snapshot(db,user,wid)
+                source = guest_source_for(db,user,wid) if snapshot else None
+                cache[key] = (str(source.id), guest_preview_columns(snapshot)) if source else (None, {})
+            source_id, columns_by_table = cache[key]
+            if str(target["datasource_id"]) != source_id:
                 return False
+            dataset=resolve_physical(db,wid,{k:v for k,v in target.items() if k!="field_id"},cache)
+            columns = columns_by_table.get((dataset["namespace"], dataset["physical_name"]), ())
             if "field_id" not in target:
-                return True
-            dataset=resolve_physical(db,wid,{k:v for k,v in target.items() if k!="field_id"},snapshot_cache)
-            return guest_snapshot_allows_field(snapshot,dataset,target["field_id"])
+                return bool(columns)
+            field = resolve_physical(db,wid,target,cache)
+            return field["name"] in columns
         except HTTPException:
             return False
     try:
@@ -221,6 +230,8 @@ def check_bundle_access(db,wid,user,bundle):
     if bundle.get("workspace_id")!=wid:failure("BLOCKED_PERMISSION","运行工作空间不一致",403)
     release=db.get(SemanticRelease,bundle.get("release_id"));index=db.get(SemanticIndex,bundle.get("index_snapshot_id"))
     if not release or not index or release.workspace_id!=wid or index.workspace_id!=wid or release.content_hash!=bundle.get("release_hash") or index.content_hash!=bundle.get("index_snapshot_hash") or index.release_id!=release.id or index.release_hash!=release.content_hash or sha(release.content)!=release.content_hash or sha(index.content)!=index.content_hash:failure("INDEX_RELEASE_MISMATCH","固定发布和索引已不可验证",409)
+    if user.role=="guest" and release.scope!="local_validation":
+        failure("BLOCKED_PERMISSION","访客仅可使用独立副本的技术验证发布",403)
     if release.scope=="local_validation" and user.role!="admin":
         from .guest import guest_source_for
         if not guest_source_for(db,user,wid):failure("BLOCKED_PERMISSION","本地技术验证权限已失效",403)

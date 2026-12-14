@@ -55,7 +55,12 @@ def inspect_catalog(source):
                 CASE WHEN c.reltuples < 0 THEN NULL ELSE c.reltuples::bigint END
                 FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid
                 WHERE n.nspname=%s AND c.relkind IN ('r','p','v','m')
-                AND has_table_privilege(c.oid,'SELECT') ORDER BY c.relname""", (namespace,)).fetchall()
+                AND (has_table_privilege(c.oid,'SELECT') OR EXISTS (
+                    SELECT 1 FROM pg_attribute readable_column
+                    WHERE readable_column.attrelid = c.oid AND readable_column.attnum > 0
+                      AND NOT readable_column.attisdropped
+                      AND has_column_privilege(c.oid, readable_column.attnum, 'SELECT')
+                )) ORDER BY c.relname""", (namespace,)).fetchall()
             for name, comment, estimate in tables:
                 columns = conn.execute("""SELECT a.attname, format_type(a.atttypid,a.atttypmod),
                     NOT a.attnotnull, coalesce(col_description(c.oid,a.attnum),'')
