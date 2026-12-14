@@ -107,6 +107,9 @@ class GuestAccess(TestCase):
         self.assertFalse(me.json()['capabilities']['read_only'])
         self.assertTrue(me.json()['capabilities']['workspace_edit'])
         self.assertTrue(me.json()['capabilities']['smart_query_input'])
+        source = self.client.get('/api/workspaces/19/datasources').json()[0]
+        self.assertEqual(source['name'], '访客验证副本')
+        self.assertTrue({'host', 'port', 'database', 'username', 'secret'}.isdisjoint(source))
         self.assertEqual(me.json()['user']['role'], 'guest')
         snapshot = self.client.get('/api/guest/snapshot')
         self.assertEqual(snapshot.json()['workspace_id'], 19)

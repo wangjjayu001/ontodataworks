@@ -337,7 +337,11 @@ def materialize(wid:int,rid:int,body:dict,user=Depends(identity),db=Depends(db_s
 @app.get("/api/workspaces/{wid}/datasources")
 def sources(wid:int,user=Depends(identity),db=Depends(db_session)):
     workspace_access(db,user,wid)
-    return [row_dict(s) for s in db.scalars(select(Datasource).where(Datasource.workspace_id==wid).order_by(Datasource.id))]
+    rows = db.scalars(select(Datasource).where(Datasource.workspace_id == wid).order_by(Datasource.id))
+    if user.role == 'guest':
+        fields = ('id', 'workspace_id', 'name', 'schemas', 'last_tested_at', 'last_collected_at')
+        return [{field: getattr(source, field) for field in fields} for source in rows]
+    return [row_dict(source) for source in rows]
 
 
 @app.post("/api/workspaces/{wid}/datasources")

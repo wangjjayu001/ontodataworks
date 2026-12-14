@@ -68,6 +68,9 @@ def main():
     _, catalog = call(f'/workspaces/{workspace_id}/agent/models')
     assert catalog['data']['models'], 'No model is available in the guest workspace.'
     checks.append('public_guest_models_loaded')
+    _, sources = call(f'/workspaces/{workspace_id}/datasources')
+    assert sources and all({'host', 'port', 'database', 'username', 'secret'}.isdisjoint(source) for source in sources)
+    checks.append('public_guest_connection_details_hidden')
     assert capabilities.get('workspace_edit') is True and capabilities.get('create_workspace') is False
     _, semantic_assets = call(f'/workspaces/{workspace_id}/semantic/assets')
     assert semantic_assets['data']['items'], 'The guest semantic asset list is empty.'
