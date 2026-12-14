@@ -105,6 +105,21 @@ class CliConfigurationTests(unittest.TestCase):
         self.assertIn('model_provider="openai"', config.arguments)
         self.assertEqual(config.session_environment(self.home), environment)
 
+    def test_empty_official_preset_keeps_cli_default_and_checks_provider(self):
+        self.provider(official=True, key=None)
+        self.db.execute("ALTER TABLE providers ADD COLUMN category TEXT")
+        self.db.execute("UPDATE providers SET category='official', settings_config=?", (json.dumps({"config": ""}),))
+        self.db.commit()
+        config = self.load()
+        self.assertEqual(config.arguments, ["-c", 'model_provider="openai"'])
+        config.verify({"model_provider": "openai", "model": "cli-default"})
+        with self.assertRaises(ModelRuntimeError):
+            config.verify({"model_provider": "unexpected"})
+        self.db.execute("UPDATE providers SET category='custom'")
+        self.db.commit()
+        with self.assertRaises(ModelRuntimeError):
+            self.load()
+
     def test_builtin_provider_with_api_key_uses_isolated_authentication(self):
         self.provider(official=True)
         config = self.load()

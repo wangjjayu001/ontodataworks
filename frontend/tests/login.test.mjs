@@ -17,12 +17,14 @@ test('standalone login renders usable form labels, typed buttons and an icon ele
  assert.match(html,/type="submit"[^>]*class="[^"]*login-submit/);
  assert.match(html,/type="button"[^>]*class="[^"]*login-guest/);
  assert.match(html,/lucide-globe/);
+ const guest=html.match(/<button[^>]+login-guest[^>]*>/)[0];
+ assert.doesNotMatch(guest,/disabled/);
  assert.match(html,/数据平台 · AI 应用/);
  assert.match(html,/智能问数链路/);
  assert.match(html,/匹配业务语义/);
  assert.match(html,/核验查询边界/);
  assert.match(html,/呈现结果来源/);
  assert.match(html,/流程示意/);
- assert.match(html,/提交查询请登录/);
+ assert.match(html,/免账号连接模型，查询独立电商数据副本/);
  assert.equal((html.match(/<form/g)||[]).length,1);
 });

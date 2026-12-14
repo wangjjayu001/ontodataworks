@@ -1,7 +1,7 @@
 """Persistent Agent runtime. Content snapshots are append-only in the run payload;
 the state head is guarded by run_version / requirement_version CAS.
 """
-from sqlalchemy import String, Text, Integer, DateTime, JSON, UniqueConstraint
+from sqlalchemy import String, Text, Integer, DateTime, JSON, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base, now
 
@@ -14,6 +14,16 @@ class AgentConversation(Base):
     title: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[object] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[object] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class AgentConversationRemoval(Base):
+    __tablename__ = "wb_agent_conversation_removal"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("wb_agent_conversation.id", ondelete="CASCADE"), index=True)
+    session_hash: Mapped[str | None] = mapped_column(
+        ForeignKey("wb_session.token_hash", ondelete="CASCADE"), index=True)
+    created_at: Mapped[object] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class AgentRun(Base):
@@ -95,7 +105,7 @@ class AgentFeedback(Base):
     created_at: Mapped[object] = mapped_column(DateTime(timezone=True), default=now)
 
 
-AGENT_TABLES = [cls.__table__ for cls in (AgentConversation, AgentRun, AgentCommand,
+AGENT_TABLES = [cls.__table__ for cls in (AgentConversation, AgentConversationRemoval, AgentRun, AgentCommand,
     AgentEvent, AgentJob, AgentExecution, AgentFeedback)]
 
 

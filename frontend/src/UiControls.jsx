@@ -15,9 +15,9 @@ export function UiFieldset({disabled, children, ...props}) {
  const inherited = useContext(DisabledContext);
  return <DisabledContext.Provider value={disabled || inherited}><fieldset {...props} disabled={disabled || inherited}>{children}</fieldset></DisabledContext.Provider>;
 }
-export function UiDetails({children, open = false, className = ''}) {
+export function UiDetails({children, open = false, className = '', ...props}) {
  const nodes = Children.toArray(children), summary = nodes.find(node => isValidElement(node) && node.type === 'summary');
- return <Collapse className={`ui-collapse ${className}`} defaultActiveKey={open ? ['content'] : []}
+ return <Collapse {...props} className={`ui-collapse ${className}`} defaultActiveKey={open ? ['content'] : []}
   items={[{key: 'content', label: summary?.props.children || '详情', forceRender: true,
    children: nodes.filter(node => node !== summary)}]} />;
 }
@@ -61,7 +61,8 @@ export const UiSelect = forwardRef(function UiSelect({children, value, defaultVa
  const [dropdownOpen, setDropdownOpen] = useState(false);
  const current = value === undefined ? initial : value;
  const normalized = multiple ? (current || []).map(String) : String(current ?? '');
- const options = selectOptions(children);
+ const options = React.useMemo(() => selectOptions(children), [children]);
+ const large = options.length > 80;
  function change(next) {
   setInitial(next);
   setInvalid(false);
@@ -80,8 +81,8 @@ export const UiSelect = forwardRef(function UiSelect({children, value, defaultVa
    disabled={disabled} onChange={change} showSearch optionFilterProp="label" status={invalid ? 'error' : undefined}
    aria-required={required || undefined} aria-invalid={invalid || undefined}
    open={dropdownOpen} onOpenChange={setDropdownOpen}
-   options={options} virtual={false} maxTagCount="responsive" listHeight={280}
-   popupMatchSelectWidth={false} classNames={{popup: {root: 'ui-select-popup'}}}
+   options={options} virtual={large} maxTagCount="responsive" listHeight={280}
+   popupMatchSelectWidth={large ? 360 : false} classNames={{popup: {root: 'ui-select-popup'}}}
    placement="bottomLeft" notFoundContent="无匹配选项"
    labelRender={({label}) => <Tooltip title={optionText(label).length > 24 ? label : null}><span className="ui-selected-label">{optionParts(label).primary}</span></Tooltip>}
    optionRender={option => {const {primary, secondary} = optionParts(option.data.label); return <Tooltip title={option.data.label} placement="right">
@@ -98,7 +99,7 @@ export const UiButton = forwardRef(function UiButton({type, className = '', chil
  const inheritedDisabled = useContext(DisabledContext);
  const primary = /(?:^|\s)(?:primary|sq-confirm-button|sq-send-button)(?:\s|$)/.test(className);
  const text = /(?:text-link|icon-btn|row-actions|top-help|logout|profile|stat-card|sq-thread|explorer-table)/.test(className) || props.role === 'tab';
- return <Button {...props} disabled={props.disabled || inheritedDisabled} ref={ref} htmlType={type || 'submit'} type={primary ? 'primary' : text ? 'text' : 'default'}
+ return <Button danger={/(?:^|\s)(?:red|danger)(?:\s|$)/.test(className)} {...props} disabled={props.disabled || inheritedDisabled} ref={ref} htmlType={type || 'submit'} type={primary ? 'primary' : text ? 'text' : 'default'}
   className={`ui-button ${className}`}>{children}</Button>;
 });
 

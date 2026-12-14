@@ -257,7 +257,11 @@ def pinned(db, wid, deployment):
 def recall(db, wid, user, deployment, query, *, metric_ref=None):
     release, index = pinned(db, wid, deployment)
     if release.scope == "local_validation" and user.role != "admin":
-        sem.failure("BLOCKED_PERMISSION", "本地验证知识仅对管理员开放", 403)
+        if user.role != "guest":
+            sem.failure("BLOCKED_PERMISSION", "本地验证知识仅对管理员开放", 403)
+        from .guest import guest_source_for
+        if not guest_source_for(db, user, wid):
+            sem.failure("BLOCKED_PERMISSION", "访客只读副本尚未完成安全配置", 403)
     refs = {(item["asset_ref"]["asset_id"], item["asset_ref"]["revision"]): item["content_hash"]
             for item in release.content["items"]}
 

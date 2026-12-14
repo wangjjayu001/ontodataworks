@@ -1,5 +1,7 @@
 """Exercise real HTTP guest boundaries against disposable SQLite; no live data/model."""
+from contextlib import closing
 import hashlib
+import json
 import os
 from pathlib import Path
 import sys
@@ -16,7 +18,7 @@ from sqlalchemy import create_engine, select, func
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from app.main import app
-from app.db import Base, User, Workspace, Membership, LoginSession, SchemaVersion, Audit, now
+from app.db import Base, User, Workspace, Membership, LoginSession, SchemaVersion, Audit, Datasource, now
 from app.guest_models import GuestSnapshot
 from app.agent_models import AgentConversation, AgentRun, AgentEvent
 from app.security import db_session, workspace_access
@@ -46,8 +48,14 @@ class GuestAccess(TestCase):
                         SchemaVersion(version=6)])
             db.flush()
             db.add(Membership(user_id=2, workspace_id=19))
-            db.add(GuestSnapshot(id=1, workspace_id=19, user_id=2, content={'summary': {'tables': 42},
-                'workspace': {'id': 19, 'name': '访客独立空间'}, 'query_demo': {'model': '模拟演示模型'}}, content_hash='test'))
+            db.add(Datasource(id=32,workspace_id=19,name='访客验证副本',host='db',port=5432,
+                database='odw_guest_ecommerce_20261209000000',username='odw_guest_reader',secret='encrypted',schemas=['ods']))
+            guest_content={'summary': {'tables': 42, 'copy_verified': True},
+                'workspace': {'id': 19, 'name': '访客独立空间'},
+                'assets':[{'namespace':'ods','table_name':'orders','preview':{'columns':['status']}}],
+                'query_demo': {'model': '模拟演示模型'}}
+            db.add(GuestSnapshot(id=1, workspace_id=19, user_id=2, content=guest_content,
+                content_hash=hashlib.sha256(json.dumps(guest_content, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()))
             db.add(AgentConversation(id='source-conversation', workspace_id=3, actor_id=1,
                                      title='订单量历史会话', created_at=now(), updated_at=now()))
             db.add(AgentRun(id='source-run', workspace_id=3, actor_id=1, conversation_id='source-conversation',
@@ -81,6 +89,13 @@ class GuestAccess(TestCase):
         self.assertEqual(self.client.get('/api/guest/status').json(), {'available': True})
         self.assertEqual(self.client.get('/api/guest/snapshot').status_code, 401)
 
+    def test_entry_reports_unavailable_before_guest_migration(self):
+        GuestSnapshot.__table__.drop(self.engine)
+        self.assertEqual(self.client.get('/api/guest/status').json(), {'available': False})
+        response = self.client.post('/api/auth/guest')
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn('set-cookie', response.headers)
+
     def test_entry_has_secure_cookie_and_only_one_independent_workspace(self):
         response = self.enter()
         for flag in ('Secure', 'HttpOnly', 'SameSite=strict'):
@@ -91,7 +106,10 @@ class GuestAccess(TestCase):
         self.assertFalse(me.json()['capabilities']['create_workspace'])
         self.assertFalse(me.json()['capabilities']['read_only'])
         self.assertTrue(me.json()['capabilities']['workspace_edit'])
-        self.assertFalse(me.json()['capabilities']['smart_query_input'])
+        self.assertTrue(me.json()['capabilities']['smart_query_input'])
+        source = self.client.get('/api/workspaces/19/datasources').json()[0]
+        self.assertEqual(source['name'], '访客验证副本')
+        self.assertTrue({'host', 'port', 'database', 'username', 'secret'}.isdisjoint(source))
         self.assertEqual(me.json()['user']['role'], 'guest')
         snapshot = self.client.get('/api/guest/snapshot')
         self.assertEqual(snapshot.json()['workspace_id'], 19)
@@ -107,17 +125,21 @@ class GuestAccess(TestCase):
         self.assertEqual(self.client.get('/api/workspaces/3/overview').status_code,403)
         self.assertEqual(self.client.put('/api/workspaces/3/documents/domain/1',json={},headers=headers).status_code,403)
 
-    def test_guest_smart_query_and_external_execution_are_denied(self):
+    def test_guest_smart_query_is_scoped_and_external_execution_is_denied(self):
         self.enter()
-        with patch('app.model_runtime.list_models', side_effect=AssertionError('must not call model')):
+        with patch('app.model_runtime.list_models', return_value={'models': [], 'catalog_version': 'guest-test'}):
             for method, path in [('GET', '/api/workspaces/19/agent/models'), ('POST', '/api/workspaces/19/agent/runs'),
                     ('POST', '/api/workspaces/19/agent/conversations'),
                     ('GET', '/api/data-services/1/invoke'), ('GET', '/api/workspaces/19/semantic/users'),
                     ('GET', '/api/workspaces/19/pipeline/actors'),
                     ('POST', '/api/auth/login'), ('HEAD', '/api/guest/snapshot')]:
                 with self.subTest(path=path,method=method):
-                    response=self.client.request(method,path,json={},headers={'X-CSRF-Token':self.csrf,'Origin':'https://testserver'})
-                    self.assertEqual(response.status_code,403,response.text)
+                    request_headers={'X-CSRF-Token':self.csrf,'Origin':'https://testserver'}
+                    if method == 'POST' and '/agent/' in path:
+                        request_headers['Idempotency-Key'] = f'test-{method}-{path}'
+                    response=self.client.request(method,path,json={},headers=request_headers)
+                    expected = {400, 403, 409, 422} if path == '/api/workspaces/19/agent/runs' else ({200, 201, 403} if path.endswith('/agent/conversations') else {200, 403})
+                    self.assertIn(response.status_code,expected,response.text)
 
     def test_guest_can_browse_cloned_agent_history_but_cannot_start_or_mutate_runs(self):
         self.enter()
@@ -128,17 +150,78 @@ class GuestAccess(TestCase):
         run_id=history.json()['data']['conversations'][0]['runs'][0]['run_id']
         self.assertEqual(self.client.get(f'/api/workspaces/19/agent/runs/{run_id}').status_code,200)
         self.assertEqual(self.client.get(f'/api/workspaces/19/agent/runs/source-run').status_code,404)
-        self.assertEqual(self.client.get('/api/workspaces/19/agent/models').status_code,403)
-        self.assertEqual(self.client.post('/api/workspaces/19/agent/runs',json={'message':{'text':'新问题'}},headers=headers).status_code,403)
-        self.assertEqual(self.client.post(f'/api/workspaces/19/agent/runs/{run_id}/cancel',json={},headers=headers).status_code,403)
+        with patch('app.model_runtime.list_models', return_value={'models': [], 'catalog_version': 'guest-test'}):
+            self.assertEqual(self.client.get('/api/workspaces/19/agent/models').status_code,200)
+        headers['Idempotency-Key'] = 'test-new-run'
+        self.assertEqual(self.client.post('/api/workspaces/19/agent/runs',json={'message':{'text':'新问题'}},headers=headers).status_code,409)
+        headers['Idempotency-Key'] = 'test-cancel'
+        self.assertEqual(self.client.post(f'/api/workspaces/19/agent/runs/{run_id}/cancel',json={'expected_run_version': 1},headers=headers).status_code,403)
+
+    def test_guest_deletes_shared_history_only_from_its_own_session(self):
+        self.enter()
+        path = '/api/workspaces/19/agent/conversations'
+        headers = {'X-CSRF-Token': self.csrf, 'Origin': 'https://testserver'}
+        self.assertEqual(self.client.delete(path + '/guest-conversation').status_code, 403)
+        self.assertEqual(self.client.delete(path + '/source-conversation', headers=headers).status_code, 404)
+        for _ in range(2):
+            response = self.client.delete(path + '/guest-conversation', headers=headers)
+            self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.client.get(path).json()['data']['conversations'], [])
+        self.assertEqual(self.client.get('/api/workspaces/19/agent/runs/guest-run').status_code, 200)
+
+        with closing(TestClient(app, base_url='https://testserver')) as other_session:
+            self.assertEqual(other_session.post('/api/auth/guest').status_code, 200)
+            history = other_session.get(path).json()['data']['conversations']
+            self.assertEqual([item['id'] for item in history], ['guest-conversation'])
+
+    def test_guest_cannot_delete_another_visitors_private_conversation(self):
+        self.enter()
+        path = '/api/workspaces/19/agent/conversations'
+        headers = {'X-CSRF-Token': self.csrf, 'Idempotency-Key': 'test-conversation'}
+        response = self.client.post(path, json={'title': '访客测试对话'}, headers=headers)
+        self.assertEqual(response.status_code, 201, response.text)
+        conversation_id = response.json()['data']['conversation']['id']
+
+        with closing(TestClient(app, base_url='https://testserver')) as other_session:
+            csrf = other_session.post('/api/auth/guest').json()['csrf']
+            response = other_session.delete(path + '/' + conversation_id, headers={'X-CSRF-Token': csrf})
+            self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.client.delete(path + '/' + conversation_id, headers=headers).status_code, 200)
+        self.assertNotIn(conversation_id, [item['id'] for item in self.client.get(path).json()['data']['conversations']])
+
+    def test_account_deletion_persists_and_preserves_runs(self):
+        path = '/api/workspaces/3/agent/conversations'
+        with self.factory() as db:
+            for token in ('admin-session', 'another-admin-session'):
+                db.add(LoginSession(token_hash=hashlib.sha256(token.encode()).hexdigest(), user_id=1,
+                                    csrf='admin', expires_at=now() + timedelta(hours=1)))
+            run = db.get(AgentRun, 'source-run')
+            run.state = 'EXECUTING'
+            db.commit()
+
+        self.client.cookies.set('wb_session', 'admin-session')
+        headers = {'X-CSRF-Token': 'admin'}
+        response = self.client.delete(path + '/source-conversation', headers=headers)
+        self.assertEqual(response.status_code, 409, response.text)
+        with self.factory() as db:
+            db.get(AgentRun, 'source-run').state = 'DELIVERED'
+            db.commit()
+        self.assertEqual(self.client.delete(path + '/source-conversation', headers=headers).status_code, 200)
+
+        self.client.cookies.set('wb_session', 'another-admin-session')
+        self.assertEqual(self.client.get(path).json()['data']['conversations'], [])
+        with self.factory() as db:
+            self.assertIsNotNone(db.get(AgentRun, 'source-run'))
 
     def test_guest_can_read_only_agent_history_without_model_or_mutations(self):
         self.assertTrue(guest_path_allowed('GET','/api/workspaces/19/agent/conversations',19))
         self.assertTrue(guest_path_allowed('GET','/api/workspaces/19/agent/runs/demo-run',19))
         self.assertTrue(guest_path_allowed('GET','/api/workspaces/19/agent/runs/demo-run/events',19))
-        self.assertFalse(guest_path_allowed('GET','/api/workspaces/19/agent/models',19))
-        self.assertFalse(guest_path_allowed('POST','/api/workspaces/19/agent/runs',19))
-        self.assertFalse(guest_path_allowed('POST','/api/workspaces/19/agent/runs/demo-run/cancel',19))
+        self.assertTrue(guest_path_allowed('GET','/api/workspaces/19/agent/models',19))
+        self.assertTrue(guest_path_allowed('POST','/api/workspaces/19/agent/runs',19))
+        self.assertTrue(guest_path_allowed('POST','/api/workspaces/19/agent/runs/demo-run/requirements/demo-item/confirm-metric',19))
+        self.assertTrue(guest_path_allowed('POST','/api/workspaces/19/agent/runs/demo-run/cancel',19))
+        self.assertFalse(guest_path_allowed('POST','/api/workspaces/19/agent/runs/demo-run/requirements/demo-item/execute-production',19))
 
     def test_guest_snapshot_rejects_cross_origin_even_for_safe_get(self):
         self.enter()

@@ -77,14 +77,22 @@ test('result warnings show actual message and excluded-row count including zero'
  assert.ok(html.includes('aria-label="结果警告"'));assert.ok(html.includes('空值记录已按口径排除'));assert.ok(html.includes('排除行数：4'));assert.ok(html.includes('排除行数：0'));
 });
 
+test('scalar result stands out and multi-column results use the expandable Ant table',()=>{
+ const rows=Array.from({length:60},(_,index)=>[index+1,`分组 ${index+1}`]);
+ const html=render({columns:['metric_value','dimension_value'],column_metadata:[{name:'metric_value',label:'订单量'},{name:'dimension_value',label:'地区'}],rows,row_count:60});
+ assert.ok(html.includes('sq-result-table'));assert.ok(html.includes('ant-table'));assert.ok(html.includes('订单量'));assert.ok(html.includes('ant-table-row-expand-icon-cell'));
+ const scalar=render({columns:['metric_value'],column_metadata:[{name:'metric_value',label:'订单量'}],rows:[[2325]],row_count:1});
+ assert.ok(scalar.includes('sq-result-hero'));assert.ok(scalar.includes('<strong>2325</strong>'));
+});
+
 test('NO_DATA remains an empty result and is never turned into numeric zero',()=>{
  const html=render({columns:['metric_value'],rows:[],row_count:0,no_data:true,warnings:[]});
- assert.ok(html.includes('当前口径下没有有效数据'));assert.ok(html.includes('<tbody></tbody>'));assert.ok(!/<td[^>]*>0<\/td>/.test(html));
+ assert.ok(html.includes('当前口径下没有有效数据'));assert.ok(!/<td[^>]*>0<\/td>/.test(html));
 });
 
 test('actual null, zero and false cells remain distinct with business column labels',()=>{
  const html=render({columns:['metric_value','nullable_value','flag'],column_metadata:[{name:'metric_value',label:'订单量'}],rows:[[0,null,false]],row_count:1,no_data:false});
- assert.ok(html.includes('>订单量</th>'));assert.ok(/<td[^>]*>0<\/td>/.test(html));assert.ok(/<td[^>]*>NULL<\/td>/.test(html));assert.ok(/<td[^>]*>false<\/td>/.test(html));assert.ok(!html.includes('没有有效数据'));
+ assert.ok(html.includes('订单量'));assert.ok(html.includes('title="0">0</span>'));assert.ok(html.includes('title="空值">NULL</span>'));assert.ok(html.includes('title="false">false</span>'));assert.ok(!html.includes('没有有效数据'));
 });
 
 test('primary intent is a business summary rather than protocol field names',()=>{

@@ -65,7 +65,9 @@ def pinned_model_vocabulary(db, wid, user, deployment):
     if not release or not index or release.workspace_id!=wid or index.workspace_id!=wid or release.content_hash!=deployment["release_hash"] or index.content_hash!=deployment["index_snapshot_hash"] or sha(release.content)!=release.content_hash or sha(index.content)!=index.content_hash or index.release_id!=release.id or index.release_hash!=release.content_hash:
         raise PlanningBlocked("INDEX_RELEASE_MISMATCH","模型上下文的固定发布和索引不可验证")
     if release.scope=="local_validation" and user.role!="admin":
-        raise PlanningBlocked("BLOCKED_PERMISSION","本地技术问数身份权限已变化")
+        from .guest import guest_source_for
+        if not guest_source_for(db,user,wid):
+            raise PlanningBlocked("BLOCKED_PERMISSION","本地技术问数身份权限已变化")
     manifest={(i["asset_ref"]["asset_id"],i["asset_ref"]["revision"]):i["content_hash"] for i in release.content["items"]}
     snapshots={s["id"] for s in release.content["catalog_snapshots"]}
     cache={};snapshot_cache={}
@@ -331,8 +333,8 @@ def execution_job(job_id):
             save_run(db, row, payload); db.commit(); return
         if execution.status != "QUEUED":
             raise PlanningBlocked("EXECUTION_ALREADY_CLAIMED", "查询操作已被认领，禁止重放")
-        if not user or not user.enabled or user.role != "admin":
-            raise PlanningBlocked("BLOCKED_PERMISSION", "本地验证执行要求有效管理员身份")
+        if not user or not user.enabled or (user.role != "admin" and not (user.role == "guest" and row.payload.get("guest_model_run"))):
+            raise PlanningBlocked("BLOCKED_PERMISSION", "本地验证执行身份已失效")
         workspace_access(db, user, row.workspace_id)
         # Revalidates current policy; pinned snapshot is not an access grant.
         check_run_access(db, row, user)
@@ -340,7 +342,7 @@ def execution_job(job_id):
         from datetime import datetime
         if datetime.fromisoformat(req["authorization"]["expires_at"]) < now():
             raise PlanningBlocked("AUTHORIZATION_EXPIRED", "队列中的单次授权已过期，查询未执行")
-        checks = source_check(db, row.workspace_id, req["query_frame"], req["preview"])
+        checks = source_check(db, row.workspace_id, req["query_frame"], req["preview"], user=user)
         from .pipeline_catalog import guard_asset
         from .db import Asset
         for checked in checks["verified_sources"]:
@@ -358,9 +360,17 @@ def execution_job(job_id):
             conn.execute("SELECT pg_advisory_xact_lock_shared(%s)",(int(digest([source.database,ns,name])[:15],16),))
         with SessionLocal() as db:
             live_source=db.get(Datasource,source.id)
-            if source.username!="ecommerce_reader" or source.database!="ecommerce_validation":
+            guest_source = (source.username == "odw_guest_reader"
+                            and source.database.startswith("odw_guest_ecommerce_"))
+            if (source.username!="ecommerce_reader" or source.database!="ecommerce_validation") and not guest_source:
                 if not enrollment_current(db,live_source) or enrollment_identity(live_source)!=enrollment_identity(source): raise PlanningBlocked("LOCAL_SCOPE_REQUIRED","本地验证源登记已撤销或连接已变化")
             checks["data_batches"]=[batch_gate(db,wid,db.get(Asset,a["asset_id"])) for a in checks["verified_sources"]]
+            if user.role == "guest":
+                from .guest import verified_guest_snapshot, verify_guest_readonly_source
+                guest_snapshot = verified_guest_snapshot(db,user,row.workspace_id)
+                if not guest_snapshot:
+                    raise PlanningBlocked("GUEST_QUERY_SCOPE_UNAVAILABLE", "访客演示快照不可用")
+                verify_guest_readonly_source(conn,source,guest_snapshot)
         verify_readonly_source(conn,source)
         conn.execute("SELECT set_config('application_name', %s, true)", ("agent:" + execution_id,))
         pid = conn.info.backend_pid
@@ -386,7 +396,8 @@ def execution_job(job_id):
     with SessionLocal() as db:
         job = db.get(AgentJob, job_id); row = db.scalar(select(AgentRun).where(AgentRun.id == job.run_id).with_for_update())
         user = db.get(User, row.actor_id); workspace_access(db, user, wid)
-        if not user.enabled or user.role != "admin": raise PlanningBlocked("BLOCKED_PERMISSION", "结果读取权限已撤销")
+        if not user.enabled or (user.role != "admin" and not (user.role == "guest" and payload.get("guest_model_run"))):
+            raise PlanningBlocked("BLOCKED_PERMISSION", "结果读取权限已撤销")
         check_run_access(db, row, user)
         from .pipeline_catalog import guard_asset
         from .db import Asset

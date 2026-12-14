@@ -15,8 +15,12 @@ from .observability import trace_id
 def execute_read(db, wid, user, sid, query, parameters=None, limit=1000):
     require_actor(db, user, wid)
     source = source_for(db, wid, sid)
-    if user.role == 'guest' and (source.host != 'db' or not source.database.startswith('odw_guest_ecommerce_') or source.username != 'workbench'):
-        raise HTTPException(403, '访客只可对独立电商验证副本执行只读 SQL')
+    guest_snapshot = None
+    if user.role == 'guest':
+        from .guest import guest_source_for, verified_guest_snapshot, verify_guest_readonly_source
+        guest_snapshot = verified_guest_snapshot(db,user,wid)
+        if not guest_snapshot or not guest_source_for(db,user,wid,sid):
+            raise HTTPException(403, '访客只可对独立电商验证副本执行只读 SQL')
     tree = read_query(query)
     parameters = parameters or {}
     placeholders = list(tree.find_all(exp.Placeholder))
@@ -56,6 +60,8 @@ def execute_read(db, wid, user, sid, query, parameters=None, limit=1000):
     try:
         with connect(source) as conn:
             conn.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED READ ONLY")
+            if user.role == 'guest':
+                verify_guest_readonly_source(conn,source,guest_snapshot)
             for asset in sorted(verified,key=lambda a:(a.namespace,a.table_name)):
                 conn.execute("SELECT pg_advisory_xact_lock_shared(%s)",(int(digest([source.database,asset.namespace,asset.table_name])[:15],16),))
             batches=[batch_gate(db,wid,asset) for asset in verified]

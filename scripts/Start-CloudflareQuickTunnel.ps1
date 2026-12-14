@@ -39,6 +39,12 @@ function Test-QuickConnector {
         return $reply.StatusCode -eq 200
     } catch { return $false }
 }
+function Test-QuickPublicHealth([string]$url) {
+    try {
+        $health=Invoke-RestMethod -Uri "$url/api/health" -TimeoutSec 5 -MaximumRedirection 0
+        return $health.status -eq 'ok' -and $health.application -eq 'independent-workbench'
+    } catch { return $false }
+}
 $quickPid=0
 $quickProcess=$null
 if(Test-Path -LiteralPath $quickPidFile){
@@ -54,7 +60,17 @@ if($quickProcess){
     }
     $rememberedUrl=''
     if(Test-Path -LiteralPath $quickBaseUrlFile){$rememberedUrl=(Get-Content -Encoding UTF8 -LiteralPath $quickBaseUrlFile -Raw).Trim()}
-    if(-not $connected -or $rememberedUrl -notmatch '^https://[a-z0-9-]+\.trycloudflare\.com$'){
+    $publicHealthy=$false
+    if($connected -and $rememberedUrl -match '^https://[a-z0-9-]+\.trycloudflare\.com$'){
+        for($attempt=0;$attempt -lt 3;$attempt++){
+            if(Test-QuickPublicHealth $rememberedUrl){$publicHealthy=$true;break}
+            if($attempt -lt 2){Start-Sleep -Seconds 2}
+        }
+        if(-not $publicHealthy -and -not (Test-QuickPublicHealth 'https://localhost')){
+            throw 'Public URL and local API are both unavailable. Restore the local API before restarting the connector.'
+        }
+    }
+    if(-not $publicHealthy){
         # Recheck the process identity before stopping a stale connector.
         $stale=Get-CimInstance Win32_Process -Filter "ProcessId=$quickPid" -ErrorAction SilentlyContinue
         if($stale){
@@ -77,17 +93,32 @@ if($quickProcess){
     $stdout=Join-Path $quickLocal 'cloudflare-quick-tunnel.stdout.log'
     $stderr=Join-Path $quickLocal 'cloudflare-quick-tunnel.stderr.log'
     $args=@('tunnel','--no-autoupdate','--metrics',"127.0.0.1:$quickMetricsPort",'--loglevel','info','--url','https://127.0.0.1:443','--origin-server-name','localhost','--origin-ca-pool',$ca)
-    $proc=Start-Process -FilePath $quickExe -ArgumentList $args -WorkingDirectory $quickRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-    $proc.Id|Set-Content -Encoding UTF8 -LiteralPath $quickPidFile
-    $quickProcess=$proc
+    $retryDelays=15,30
     $quickUrl=''
-    for($n=0;$n -lt 30;$n++){
-        if(-not(Get-Process -Id $proc.Id -ErrorAction SilentlyContinue)){throw 'Quick tunnel exited before assigning a URL; inspect cloudflare-quick-tunnel.stderr.log.'}
-        foreach($log in @($stdout,$stderr)){if(Test-Path -LiteralPath $log){$match=Select-String -Path $log -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com'|Select-Object -First 1;if($match){$quickUrl=$match.Matches[0].Value;break}}}
-        if($quickUrl){break}
-        Start-Sleep -Seconds 1
+    for($attempt=0;$attempt -le $retryDelays.Count;$attempt++){
+        $proc=Start-Process -FilePath $quickExe -ArgumentList $args -WorkingDirectory $quickRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+        $proc.Id|Set-Content -Encoding UTF8 -LiteralPath $quickPidFile
+        for($n=0;$n -lt 30;$n++){
+            foreach($log in @($stdout,$stderr)){
+                if(Test-Path -LiteralPath $log){
+                    $match=Select-String -LiteralPath $log -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com'|Select-Object -First 1
+                    if($match){$quickUrl=$match.Matches[0].Value;break}
+                }
+            }
+            if($quickUrl -or $proc.HasExited){break}
+            Start-Sleep -Seconds 1
+        }
+        if($quickUrl -and -not $proc.HasExited){break}
+        if(-not $proc.HasExited){throw 'Cloudflare quick tunnel did not assign a temporary URL.'}
+        Remove-Item -LiteralPath $quickPidFile -Force -ErrorAction SilentlyContinue
+        $quickUrl=''
+        if(-not (Select-String -LiteralPath $stderr -Pattern 'status 429' -Quiet)){
+            throw 'Quick tunnel exited before assigning a URL; inspect cloudflare-quick-tunnel.stderr.log.'
+        }
+        if($attempt -eq $retryDelays.Count){throw 'Cloudflare Quick Tunnel is rate limited (HTTP 429). Local HTTPS remains available.'}
+        Write-Output "Cloudflare Quick Tunnel rate limited; retrying in $($retryDelays[$attempt]) seconds."
+        Start-Sleep -Seconds $retryDelays[$attempt]
     }
-    if(-not $quickUrl){throw 'Cloudflare quick tunnel did not assign a temporary URL.'}
 }
 if(-not $quickUrl){throw 'The running quick tunnel has no remembered URL; stop it and let the manager create a new one.'}
 Update-QuickOrigin $quickUrl
@@ -98,12 +129,7 @@ $ready=$false
 $attempts=8
 if($WaitForPublicHealth){$attempts=24}
 for($i=0;$i -lt $attempts;$i++){
-    if(Test-QuickConnector){
-        try {
-            $health=Invoke-RestMethod -Uri "$quickUrl/api/health" -TimeoutSec 5
-            if($health.status -eq 'ok' -and $health.application -eq 'independent-workbench'){$ready=$true;break}
-        } catch {}
-    }
+    if((Test-QuickConnector) -and (Test-QuickPublicHealth $quickUrl)){$ready=$true;break}
     if($i -lt ($attempts-1)){Start-Sleep -Seconds 2}
 }
 if(-not $ready){throw "Public tunnel readiness failed. Retry Start, or use https://localhost on this computer. Assigned URL: $quickUrl"}

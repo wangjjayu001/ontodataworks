@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from 'react';
+import React,{useState} from 'react';
 import {Button as AntButton,Input,Tag} from 'antd';
 import {Activity,ArrowRight,Blocks,CheckCircle2,Database,GitBranch,Globe,Layers3,MessageCircleQuestion,ShieldCheck,Terminal} from 'lucide-react';
 import {api,setCsrf} from './apiClient.js';
@@ -7,19 +7,20 @@ function Badge({children,tone}){return <Tag color={tone==='blue'?'blue':undefine
 function Field({label,required,children}){const id=React.useId();return <div className="field ui-field"><label htmlFor={id}>{required&&<b>*</b>}{label}</label>{React.cloneElement(children,{id,required})}</div>;}
 function Button({children,primary,className='',type,icon:Icon,...props}){return <AntButton {...props} icon={Icon&&<Icon size={15}/>} type={primary?'primary':'default'} htmlType={type||'submit'} className={`ui-button ${className}`}>{children}</AntButton>;}
 export function Login({onLogin,onPrepare}){
- const [username,setUsername]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[guestReady,setGuestReady]=useState(false);
- useEffect(()=>{api('/guest/status').then(x=>setGuestReady(x.available)).catch(()=>setGuestReady(false));},[]);
+ const [username,setUsername]=useState(''),[password,setPassword]=useState(''),[pending,setPending]=useState(''),[error,setError]=useState('');
+ const busy=Boolean(pending);
  async function enterGuest(){
-  setBusy(true);setError('');
-  try{const data=await api('/auth/guest','POST',{});setCsrf(data.csrf);await onLogin();}
-  catch(e){setError(e.message);}
-  finally{setBusy(false);}
+  if(busy)return;
+  setPending('guest');setError('');
+  try{const data=await api('/auth/guest','POST',{},{signal:AbortSignal.timeout(15000)});setCsrf(data.csrf);await onLogin();}
+  catch(e){setError(e.name==='TimeoutError'?'请求超时，请重试。':e.status?e.message:'暂时无法连接服务，请稍后重试。');}
+  finally{setPending('');}
  }
  async function submit(e){
-  e.preventDefault();setBusy(true);setError('');
+  e.preventDefault();if(busy)return;setPending('login');setError('');
   try{const data=await api('/auth/login','POST',{username,password});setCsrf(data.csrf);await onLogin();}
-  catch(e){setError(e.message);}
-  finally{setBusy(false);}
+  catch(e){setError(e.name==='TimeoutError'?'请求超时，请重试。':e.status?e.message:'暂时无法连接服务，请稍后重试。');}
+  finally{setPending('');}
  }
  return (
   <div className="login">
@@ -69,17 +70,17 @@ export function Login({onLogin,onPrepare}){
       <UiInput autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} placeholder="请输入账号" required autoFocus/>
      </Field>
      <Field label="密码" required>
-      <UiInput autoComplete="current-password" type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="请输入密码" required/>
+      <Input.Password autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="请输入密码" required/>
      </Field>
      {error&&<div role="alert" className="form-error">{error}</div>}
-     <Button primary disabled={busy} className="login-submit">
-      {busy?'正在登录…':'登录'}<ArrowRight size={16} aria-hidden="true"/>
+     <Button primary loading={pending==='login'} disabled={busy} className="login-submit">
+      {pending==='login'?'正在登录…':'登录'}<ArrowRight size={16} aria-hidden="true"/>
      </Button>
-     <Button type="button" disabled={busy||!guestReady} className="login-guest" icon={Globe} onClick={enterGuest}>免账号访客体验</Button>
-     <p className="guest-login-note">访客可体验资产维护与问数结果浏览，提交查询请登录。</p>
+     <Button type="button" disabled={busy} loading={pending==='guest'} className="login-guest" icon={Globe} onClick={enterGuest}>{pending==='guest'?'正在进入体验…':'免账号访客体验'}</Button>
+     <p className="guest-login-note">免账号连接模型，查询独立电商数据副本。</p>
      <p className="local-hint"><ShieldCheck size={14} aria-hidden="true"/>账号由本地管理员维护</p>
     </form>
-    <div className="login-foot">OntoDataWorks · 本体数语 <span>版本 1.3.2</span></div>
+    <div className="login-foot">OntoDataWorks · 本体数语 <span>版本 1.4.0</span></div>
    </div>
   </div>
  );

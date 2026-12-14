@@ -467,7 +467,7 @@ def compile_preview(contract, intent, bundle, run_id, requirement_id, confirmati
     return frame, preview
 
 
-def source_check(db, wid, frame, preview, explain=True):
+def source_check(db, wid, frame, preview, explain=True, user=None):
     if frame.get("execution_authority")=="MetadataCandidate":
         from .semantic import resolve_physical, sha
         from .semantic_models import SemanticSnapshot
@@ -496,7 +496,9 @@ def source_check(db, wid, frame, preview, explain=True):
     source = db.get(Datasource, frame["datasource_id"])
     if not source or source.workspace_id != wid:
         raise PlanningBlocked("SOURCE_UNAVAILABLE", "查询数据源不可用")
-    if source.username != "ecommerce_reader" or source.database != "ecommerce_validation":
+    guest_source = (source.username == "odw_guest_reader"
+                    and re.fullmatch(r"odw_guest_ecommerce_\d{14}", source.database or ""))
+    if (source.username != "ecommerce_reader" or source.database != "ecommerce_validation") and not guest_source:
         from .pipeline_catalog import enrollment_current
         if not enrollment_current(db, source):
             raise PlanningBlocked("LOCAL_SCOPE_REQUIRED", "请管理员先登记本空间的本地只读语义验证源；不授予生产执行权限")
@@ -530,6 +532,12 @@ def source_check(db, wid, frame, preview, explain=True):
         conn.execute("SET TRANSACTION READ ONLY")
         from .pipeline_catalog import verify_readonly_source
         verify_readonly_source(conn, source)
+        if user is not None and user.role == "guest":
+            from .guest import verified_guest_snapshot, verify_guest_readonly_source
+            guest_snapshot = verified_guest_snapshot(db,user,wid)
+            if not guest_snapshot:
+                raise PlanningBlocked("GUEST_QUERY_SCOPE_UNAVAILABLE", "访客演示快照不可用")
+            verify_guest_readonly_source(conn,source,guest_snapshot)
         privileges = conn.execute("SELECT current_user, r.rolsuper, r.rolcreatedb, r.rolcreaterole FROM pg_roles r WHERE r.rolname=current_user").fetchone()
         if not privileges or any(privileges[1:]):
             raise PlanningBlocked("READONLY_ACCOUNT_REQUIRED", "执行账户不符合最小只读权限要求")
