@@ -16,6 +16,8 @@ PR scope：`consumption`；GitHub 标签：`module:consumption`。
 - `frontend/src/PipelineV11.jsx`
 - `frontend/src/main.jsx`
 - `frontend/src/Workbench.jsx`
+- `frontend/src/workspace/pages/ServicesPage.jsx`
+- `frontend/src/workspace/pages/SqlWorkbenchPage.jsx`
 
 ## 现有验证入口
 

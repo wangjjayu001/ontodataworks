@@ -31,6 +31,11 @@ PR scope：`platform`；GitHub 标签：`module:platform`。
 - `frontend/src/Workbench.jsx`
 - `frontend/src/apiClient.js`
 - `frontend/src/uiTheme.js`
+- `frontend/src/workspace/*.jsx`
+- `frontend/src/workspace/*.js`
+- `frontend/src/workspace/styles.css`
+- `frontend/src/workspace/pages/AdminPages.jsx`
+- `frontend/src/workspace/pages/OverviewPage.jsx`
 
 ## 现有验证入口
 
@@ -39,6 +44,7 @@ PR scope：`platform`；GitHub 标签：`module:platform`。
 - `frontend/tests/guest-access.test.mjs`
 - `frontend/tests/ui-controls.test.mjs`
 - `frontend/tests/login.test.mjs`
+- `frontend/tests/workspace.test.mjs`
 
 ## 接口与评审边界
 

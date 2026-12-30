@@ -16,6 +16,8 @@ PR scope：`semantic`；GitHub 标签：`module:semantic`。
 - `frontend/src/sourceArchive.js`
 - `backend/app/knowledge.py`
 - `frontend/src/KnowledgeWorkspace.jsx`
+- `frontend/src/workspace/pages/SemanticAssetsPage.jsx`
+- `frontend/src/workspace/pages/KnowledgePage.jsx`
 
 ## 现有验证入口
 

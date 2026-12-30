@@ -28,14 +28,20 @@
         "frontend/src/Login.jsx",
         "frontend/src/Workbench.jsx",
         "frontend/src/apiClient.js",
-        "frontend/src/uiTheme.js"
+        "frontend/src/uiTheme.js",
+        "frontend/src/workspace/*.jsx",
+        "frontend/src/workspace/*.js",
+        "frontend/src/workspace/styles.css",
+        "frontend/src/workspace/pages/AdminPages.jsx",
+        "frontend/src/workspace/pages/OverviewPage.jsx"
       ],
       "tests": [
         "scripts/test_execution_policies.py",
         "scripts/test_guest_access.py",
         "frontend/tests/guest-access.test.mjs",
         "frontend/tests/ui-controls.test.mjs",
-        "frontend/tests/login.test.mjs"
+        "frontend/tests/login.test.mjs",
+        "frontend/tests/workspace.test.mjs"
       ],
       "contracts": "公开 API、cookie/CSRF、workspace/actor、共享模型变化需标注所有受影响模块。"
     },
@@ -54,7 +60,9 @@
         "frontend/src/CatalogLineage.jsx",
         "frontend/src/catalogLineageModel.js",
         "frontend/src/data-map.css",
-        "frontend/src/Workbench.jsx"
+        "frontend/src/Workbench.jsx",
+        "frontend/src/workspace/pages/DataMapPage.jsx",
+        "frontend/src/workspace/pages/PlanningPages.jsx"
       ],
       "tests": [
         "scripts/validate_drift_and_readonly.py",
@@ -75,7 +83,8 @@
         "backend/app/pipeline_publication.py",
         "frontend/src/ModelPublishing.jsx",
         "frontend/src/main.jsx",
-        "frontend/src/Workbench.jsx"
+        "frontend/src/Workbench.jsx",
+        "frontend/src/workspace/pages/PlanningPages.jsx"
       ],
       "tests": [
         "scripts/validate_v11_consolidation.py"
@@ -89,7 +98,8 @@
       "paths": [
         "backend/app/pipeline*.py",
         "frontend/src/Pipeline*.jsx",
-        "frontend/src/pipeline.css"
+        "frontend/src/pipeline.css",
+        "frontend/src/workspace/pages/PipelinePages.jsx"
       ],
       "tests": [
         "scripts/test_pipeline_governance.py",
@@ -110,7 +120,9 @@
         "frontend/src/SourceArchive.jsx",
         "frontend/src/sourceArchive.js",
         "backend/app/knowledge.py",
-        "frontend/src/KnowledgeWorkspace.jsx"
+        "frontend/src/KnowledgeWorkspace.jsx",
+        "frontend/src/workspace/pages/SemanticAssetsPage.jsx",
+        "frontend/src/workspace/pages/KnowledgePage.jsx"
       ],
       "tests": [
         "scripts/test_metadata_candidate_flow.py",
@@ -155,7 +167,10 @@
         "scripts/meridian_judge_executor.py",
         "scripts/prepare_meridian_auto.py",
         "scripts/validate_automatic_evaluation_live.py",
-        "scripts/manage_automatic_evaluation.py"
+        "scripts/manage_automatic_evaluation.py",
+        "frontend/src/workspace/pages/SmartQueryPage.jsx",
+        "frontend/src/workspace/pages/EvaluationPages.jsx",
+        "frontend/src/workspace/components/ModelPicker.jsx"
       ],
       "tests": [
         "scripts/test_agent*.py",
@@ -173,7 +188,8 @@
         "scripts/test_automatic_evaluation.py",
         "frontend/tests/automatic-evaluation.test.mjs",
         "scripts/validate_automatic_evaluation_controls_live.py",
-        "scripts/test_bridge_prewarm.py"
+        "scripts/test_bridge_prewarm.py",
+        "frontend/tests/workspace.test.mjs"
       ],
       "contracts": "模型目录/结构化意图、Run/Requirement/QueryFrame/CAS；意图和工具变化不得扩大当前本地公开/合成验证范围。"
     },
@@ -189,7 +205,9 @@
         "backend/app/pipeline.py",
         "frontend/src/PipelineV11.jsx",
         "frontend/src/main.jsx",
-        "frontend/src/Workbench.jsx"
+        "frontend/src/Workbench.jsx",
+        "frontend/src/workspace/pages/ServicesPage.jsx",
+        "frontend/src/workspace/pages/SqlWorkbenchPage.jsx"
       ],
       "tests": [
         "scripts/test_execution_policies.py",
@@ -248,7 +266,8 @@
         "scripts/validate*.py",
         "scripts/retrieval-live-cases.v1.json",
         "backend/app/prepare_guest.py",
-        "backend/app/migrate_guest.py"
+        "backend/app/migrate_guest.py",
+        "frontend/classic.html"
       ],
       "tests": [
         "scripts/check_repository.py",

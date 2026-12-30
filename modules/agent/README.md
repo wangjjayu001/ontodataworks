@@ -36,6 +36,9 @@ PR scope：`agent`；GitHub 标签：`module:agent`。
 - `scripts/prepare_meridian_auto.py`
 - `scripts/validate_automatic_evaluation_live.py`
 - `scripts/manage_automatic_evaluation.py`
+- `frontend/src/workspace/pages/SmartQueryPage.jsx`
+- `frontend/src/workspace/pages/EvaluationPages.jsx`
+- `frontend/src/workspace/components/ModelPicker.jsx`
 
 ## 现有验证入口
 
@@ -55,6 +58,7 @@ PR scope：`agent`；GitHub 标签：`module:agent`。
 - `frontend/tests/automatic-evaluation.test.mjs`
 - `scripts/validate_automatic_evaluation_controls_live.py`
 - `scripts/test_bridge_prewarm.py`
+- `frontend/tests/workspace.test.mjs`
 
 ## 接口与评审边界
 
