@@ -14,6 +14,7 @@ PR scope：`modeling`；GitHub 标签：`module:modeling`。
 - `frontend/src/ModelPublishing.jsx`
 - `frontend/src/main.jsx`
 - `frontend/src/Workbench.jsx`
+- `frontend/src/workspace/pages/PlanningPages.jsx`
 
 ## 现有验证入口
 

@@ -54,6 +54,7 @@ PR scope：`infrastructure`；GitHub 标签：`module:infrastructure`。
 - `scripts/retrieval-live-cases.v1.json`
 - `backend/app/prepare_guest.py`
 - `backend/app/migrate_guest.py`
+- `frontend/classic.html`
 
 ## 现有验证入口
 

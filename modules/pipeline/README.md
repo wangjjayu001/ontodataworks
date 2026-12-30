@@ -11,6 +11,7 @@ PR scope：`pipeline`；GitHub 标签：`module:pipeline`。
 - `backend/app/pipeline*.py`
 - `frontend/src/Pipeline*.jsx`
 - `frontend/src/pipeline.css`
+- `frontend/src/workspace/pages/PipelinePages.jsx`
 
 ## 现有验证入口
 
