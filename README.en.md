@@ -1,6 +1,6 @@
 # OntoDataWorks · 本体数语
 
-> **A DataWorks-inspired data platform paired with an ontology-driven semantic query agent.**  
+> **Everyone is buzzing about Palantir's Ontology with endless conceptual explanations — here we turned Ontology into a working data platform and semantic query agent you can try live.**  
 > Define business metrics and data lineage first — then let AI clarify before querying, run read-only SQL safely, and cite every piece of evidence. Built to stop LLM Text2SQL hallucinations.
 
 ![React 18](https://img.shields.io/badge/Frontend-React%2018-61DAFB?logo=react&logoColor=white)
